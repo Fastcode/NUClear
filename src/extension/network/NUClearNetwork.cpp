@@ -82,6 +82,59 @@ namespace extension {
                 return {from, std::move(payload)};
             }
 
+            /**
+             * Request a socket buffer size, exceeding the system maximum where the process is permitted to.
+             *
+             * Failure is not an error, the size actually granted is reported by get_buffer_size.
+             *
+             * @param fd           The socket to configure
+             * @param option       The buffer option, SO_RCVBUF or SO_SNDBUF
+             * @param force_option The privileged variant of the option, or 0 if there is none
+             * @param size         The buffer size in bytes, 0 keeps the system default
+             */
+            void set_buffer_size(fd_t fd, int option, int force_option, int size) {
+                if (size <= 0) {
+                    return;
+                }
+                const auto* value = reinterpret_cast<const char*>(&size);
+                if (force_option == 0 || ::setsockopt(fd, SOL_SOCKET, force_option, value, sizeof(size)) < 0) {
+                    ::setsockopt(fd, SOL_SOCKET, option, value, sizeof(size));
+                }
+            }
+
+            /**
+             * Request the configured receive and send buffer sizes on a socket.
+             *
+             * @param fd    The socket to configure
+             * @param sizes The buffer sizes in bytes
+             */
+            void apply_buffer_sizes(fd_t fd, const NUClearNetwork::BufferSizes& sizes) {
+#ifdef SO_RCVBUFFORCE
+                set_buffer_size(fd, SO_RCVBUF, SO_RCVBUFFORCE, sizes.recv);
+                set_buffer_size(fd, SO_SNDBUF, SO_SNDBUFFORCE, sizes.send);
+#else
+                set_buffer_size(fd, SO_RCVBUF, 0, sizes.recv);
+                set_buffer_size(fd, SO_SNDBUF, 0, sizes.send);
+#endif
+            }
+
+            /**
+             * Get a socket buffer size the system granted.
+             *
+             * @param fd     The socket to query
+             * @param option The buffer option, SO_RCVBUF or SO_SNDBUF
+             *
+             * @return The buffer size in bytes, or 0 if it could not be read
+             */
+            int get_buffer_size(fd_t fd, int option) {
+                int size      = 0;
+                socklen_t len = sizeof(size);
+                if (::getsockopt(fd, SOL_SOCKET, option, reinterpret_cast<char*>(&size), &len) < 0) {
+                    return 0;
+                }
+                return size;
+            }
+
         }  // namespace
 
         NUClearNetwork::PacketQueue::PacketTarget::PacketTarget(std::weak_ptr<NetworkTarget> target,
@@ -189,6 +242,9 @@ namespace extension {
                 throw std::system_error(network_errno, std::system_category(), "Unable to set broadcast on the socket");
             }
 
+            // Large messages arrive as bursts of packets and one dropped packet loses the whole message
+            apply_buffer_sizes(data_fd, requested_buffer_sizes);
+
             // Bind to the address, and if we fail throw an error
             if (::bind(data_fd, &address.sock, address.size()) != 0) {
                 throw std::system_error(network_errno,
@@ -229,6 +285,9 @@ namespace extension {
             if (::setsockopt(announce_fd, SOL_SOCKET, SO_BROADCAST, reinterpret_cast<char*>(&yes), sizeof(yes)) < 0) {
                 throw std::system_error(network_errno, std::system_category(), "Unable to set broadcast on the socket");
             }
+
+            // Messages sent to every node arrive on this socket, so it needs the same buffers as the data socket
+            apply_buffer_sizes(announce_fd, requested_buffer_sizes);
 
             // Bind to the address
             if (::bind(announce_fd, &bind_address.sock, bind_address.size()) != 0) {
@@ -1020,6 +1079,15 @@ namespace extension {
 
         std::vector<fd_t> NUClearNetwork::listen_fds() {
             return std::vector<fd_t>({data_fd, announce_fd});
+        }
+
+        void NUClearNetwork::set_buffer_sizes(const BufferSizes& sizes) {
+            requested_buffer_sizes = sizes;
+        }
+
+        NUClearNetwork::BufferSizes NUClearNetwork::buffer_sizes() const {
+            return BufferSizes{std::min(get_buffer_size(data_fd, SO_RCVBUF), get_buffer_size(announce_fd, SO_RCVBUF)),
+                               std::min(get_buffer_size(data_fd, SO_SNDBUF), get_buffer_size(announce_fd, SO_SNDBUF))};
         }
 
         void NUClearNetwork::send_packet(const sock_t& target,

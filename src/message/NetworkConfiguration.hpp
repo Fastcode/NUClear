@@ -36,12 +36,16 @@ namespace message {
                              std::string address,
                              uint16_t port,
                              std::string bind_address = "",
-                             uint16_t mtu             = 1500)
+                             uint16_t mtu             = 1500,
+                             int recv_buffer_size     = 8 * 1024 * 1024,
+                             int send_buffer_size     = 8 * 1024 * 1024)
             : name(std::move(name))
             , announce_address(std::move(address))
             , announce_port(port)
             , bind_address(std::move(bind_address))
-            , mtu(mtu) {}
+            , mtu(mtu)
+            , recv_buffer_size(recv_buffer_size)
+            , send_buffer_size(send_buffer_size) {}
 
         /// The name of this node when connecting to the NUClear network
         std::string name;
@@ -53,6 +57,11 @@ namespace message {
         std::string bind_address;
         /// The maximum transmission unit for this node
         uint16_t mtu{1500};
+        /// The receive buffer size in bytes to request for the network sockets, or 0 to keep the system default.
+        /// A message is lost if any of its packets are dropped, so this must hold the largest burst of messages.
+        int recv_buffer_size{8 * 1024 * 1024};
+        /// The send buffer size in bytes to request for the network sockets, or 0 to keep the system default
+        int send_buffer_size{8 * 1024 * 1024};
     };
 
 }  // namespace message

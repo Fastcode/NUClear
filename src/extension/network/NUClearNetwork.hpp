@@ -50,6 +50,12 @@ namespace extension {
             using sock_t = util::network::sock_t;
 
         public:
+            /// Socket buffer sizes in bytes, where 0 means the system default
+            struct BufferSizes {
+                int recv{0};
+                int send{0};
+            };
+
             struct NetworkTarget {
 
                 NetworkTarget(
@@ -207,6 +213,23 @@ namespace extension {
              */
             std::vector<fd_t> listen_fds();
 
+            /**
+             * Set the socket buffer sizes to request when the sockets are next opened by reset.
+             *
+             * @param sizes The receive and send buffer sizes in bytes, 0 keeps the system default
+             */
+            void set_buffer_sizes(const BufferSizes& sizes);
+
+            /**
+             * Get the smallest buffer sizes the system granted across the open sockets.
+             *
+             * The system may cap a request (for example at net.core.rmem_max on Linux) and may report more than was
+             * requested to account for its own bookkeeping.
+             *
+             * @return The granted receive and send buffer sizes in bytes
+             */
+            BufferSizes buffer_sizes() const;
+
         private:
             struct PacketQueue {
 
@@ -306,6 +329,9 @@ namespace extension {
             fd_t data_fd{INVALID_SOCKET};
             /// The file descriptor for the socket we use to receive announce data
             fd_t announce_fd{INVALID_SOCKET};
+
+            /// The socket buffer sizes to request when opening sockets
+            BufferSizes requested_buffer_sizes{8 * 1024 * 1024, 8 * 1024 * 1024};
 
             /// The largest packet of data we will transmit, based on our IP version and MTU
             uint16_t packet_data_mtu{1000};

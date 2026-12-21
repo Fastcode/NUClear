@@ -155,7 +155,25 @@ namespace extension {
             const std::string name = config.name.empty() ? util::get_hostname() : config.name;
 
             // Reset our network using this configuration
+            network.set_buffer_sizes({config.recv_buffer_size, config.send_buffer_size});
             network.reset(name, config.announce_address, config.announce_port, config.bind_address, config.mtu);
+
+            // The system caps buffer requests (net.core.rmem_max and net.core.wmem_max on Linux) unless privileged
+            const auto granted = network.buffer_sizes();
+            if (granted.recv < config.recv_buffer_size) {
+                log<WARN>("Network receive buffer is",
+                          granted.recv,
+                          "bytes but",
+                          config.recv_buffer_size,
+                          "were requested, large messages may be dropped. Raise net.core.rmem_max to allow it.");
+            }
+            if (granted.send < config.send_buffer_size) {
+                log<WARN>("Network send buffer is",
+                          granted.send,
+                          "bytes but",
+                          config.send_buffer_size,
+                          "were requested. Raise net.core.wmem_max to allow it.");
+            }
 
             // Execution handle
             process_handle = on<Trigger<ProcessNetwork>>().then("Network processing", [this] { network.process(); });
