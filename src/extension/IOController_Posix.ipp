@@ -25,6 +25,27 @@
 namespace NUClear {
 namespace extension {
 
+    namespace {
+
+        /**
+         * Check if a file descriptor is a datagram socket.
+         *
+         * A datagram socket has no end of file: a read event with no bytes available is an empty datagram, or one
+         * another reader already took, and more datagrams can still arrive.
+         *
+         * @param fd The file descriptor to check
+         *
+         * @return true if the file descriptor is a datagram socket
+         */
+        bool is_datagram_socket(const fd_t& fd) {
+            int type      = 0;
+            socklen_t len = sizeof(type);
+            return ::getsockopt(fd, SOL_SOCKET, SO_TYPE, reinterpret_cast<char*>(&type), &len) == 0
+                   && type == SOCK_DGRAM;
+        }
+
+    }  // namespace
+
     void IOController::rebuild_list() {
         // Get the lock so we don't concurrently modify the list
         const std::lock_guard<std::mutex> lock(tasks_mutex);
@@ -111,7 +132,7 @@ namespace extension {
             if ((event.revents & IO::READ) != 0) {
                 int bytes_available = 0;
                 const bool valid    = ::ioctl(event.fd, FIONREAD, &bytes_available) == 0;
-                if (valid && bytes_available == 0) {
+                if (valid && bytes_available == 0 && !is_datagram_socket(event.fd)) {
                     maybe_eof = true;
                 }
             }
@@ -205,6 +226,9 @@ namespace extension {
                 if ((task->processing_events & IO::CLOSE) != 0) {
                     dirty.store(true, std::memory_order_release);
                     tasks.erase(task);
+
+                    // Wake poll so it rebuilds its list rather than waiting on the closed file descriptor
+                    bump();
                 }
                 else {
                     // Make sure poll isn't currently waiting for an event to happen
