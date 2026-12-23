@@ -254,6 +254,7 @@ namespace threading {
 
                     WHEN("A consumer drains the queue as fast as they fill it") {
                         std::vector<std::thread> threads;
+                        threads.reserve(5);
                         for (int p = 0; p < 4; ++p) {
                             threads.emplace_back([&] {
                                 while (running.load()) {
