@@ -25,11 +25,13 @@
 #include <atomic>
 #include <catch2/catch_template_test_macros.hpp>
 #include <catch2/catch_test_macros.hpp>
+#include <chrono>
 #include <cstddef>
 #include <memory>
 #include <thread>
 #include <type_traits>
 #include <utility>
+#include <vector>
 
 #include "test_util/queue_live_tracker.hpp"
 
@@ -233,6 +235,55 @@ namespace threading {
                             CHECK(producer_done.load(std::memory_order_acquire));
                             CHECK(in_order);
                             assert_queue_reports_empty(queue);
+                        }
+                    }
+                }
+            }
+
+            // Stress test: a consumer that keeps up with its producers often finds a block partly full. That block can then
+            // fill, and the next be linked, between the consumer reading how full it is and moving on.
+            TEMPLATE_TEST_CASE("Scenario: A nearly empty queue loses no items as its blocks fill",
+                               "[threading][queue]",
+                               MPSCQueue<int>,
+                               TaskQueue<int>) {
+                GIVEN("Four producers that keep only a few items in the queue") {
+                    TestType queue;
+                    std::atomic<int> produced{0};
+                    std::atomic<int> consumed{0};
+                    std::atomic<bool> running{true};
+
+                    WHEN("A consumer drains the queue as fast as they fill it") {
+                        std::vector<std::thread> threads;
+                        threads.reserve(5);
+                        for (int p = 0; p < 4; ++p) {
+                            threads.emplace_back([&] {
+                                while (running.load()) {
+                                    if (produced.load() - consumed.load() < 6) {
+                                        ++produced;
+                                        queue.enqueue(1);
+                                    }
+                                }
+                            });
+                        }
+                        threads.emplace_back([&] {
+                            int value = 0;
+                            while (running.load()) {
+                                consumed += queue.try_dequeue(value) ? 1 : 0;
+                            }
+                        });
+
+                        std::this_thread::sleep_for(std::chrono::seconds(2));
+                        running.store(false);
+                        for (auto& thread : threads) {
+                            thread.join();
+                        }
+                        int value = 0;
+                        while (queue.try_dequeue(value)) {
+                            ++consumed;
+                        }
+
+                        THEN("Every item comes out") {
+                            CHECK(consumed.load() == produced.load());
                         }
                     }
                 }

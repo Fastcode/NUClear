@@ -161,6 +161,10 @@ namespace threading {
 
                         // Block drained from this consumer's perspective. Try to move to the next.
                         Block* next = head_block->next.load(std::memory_order_acquire);
+                        if (next != nullptr && published < BLOCK_SIZE) {
+                            // The block filled after we loaded `published`; look again for its last items.
+                            continue;
+                        }
                         if (next == nullptr) {
                             // If a producer has already overflowed past BLOCK_SIZE we know they're
                             // mid-way through linking the next block; wait briefly for it to appear.
