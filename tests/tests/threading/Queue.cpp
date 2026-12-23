@@ -289,6 +289,53 @@ namespace threading {
                 }
             }
 
+            TEMPLATE_TEST_CASE("Scenario: A queue reuses its blocks",
+                               "[threading][queue]",
+                               MPSCQueue<int>,
+                               TaskQueue<int>) {
+                GIVEN("An empty queue") {
+                    TestType queue;
+                    int value = 0;
+
+                    WHEN("Many blocks of items pass through without a backlog") {
+                        const int count = static_cast<int>(TestType::BLOCK_SIZE) * 100;
+                        for (int i = 0; i < count; ++i) {
+                            queue.enqueue(i);
+                            REQUIRE(queue.try_dequeue(value));
+                            REQUIRE(value == i);
+                        }
+
+                        THEN("It only ever needs the block in use and the one after it") {
+                            CHECK(queue.allocated_blocks() <= 2);
+                        }
+                    }
+
+                    WHEN("The same burst happens several times") {
+                        const int count = static_cast<int>(TestType::BLOCK_SIZE) * 20;
+                        auto burst      = [&] {
+                            for (int i = 0; i < count; ++i) {
+                                queue.enqueue(i);
+                            }
+                            for (int i = 0; i < count; ++i) {
+                                REQUIRE(queue.try_dequeue(value));
+                                REQUIRE(value == i);
+                            }
+                            REQUIRE_FALSE(queue.try_dequeue(value));
+                        };
+                        burst();
+                        const std::size_t after_first = queue.allocated_blocks();
+                        for (int i = 0; i < 10; ++i) {
+                            burst();
+                        }
+
+                        THEN("Only the first burst allocates") {
+                            // A burst can start part way through a block, and so reach into one more
+                            CHECK(queue.allocated_blocks() <= after_first + 1);
+                        }
+                    }
+                }
+            }
+
         }  // namespace queue
     }  // namespace scheduler
 }  // namespace threading

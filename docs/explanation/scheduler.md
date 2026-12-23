@@ -183,7 +183,7 @@ Used where multiple pool threads dequeue concurrently.
 
 - **Producers**: wait-free slot claim within a non-full block; lock-free block linking when a block overflows.
 - **Consumers**: CAS on per-block read index; may spin briefly waiting for a producer to commit a slot. A consumer only moves on from a block once all 64 of its slots have been claimed.
-- **Graveyard**: blocks whose slots have all been claimed are retired to a graveyard list rather than deleted immediately, so producers still referencing an old block via `tail`, and consumers still moving items out of it, cannot use freed memory. Blocks are freed when the queue is destroyed.
+- **Block reuse**: once every item has been moved out of a block it goes on a free list, and is reused before a new block is allocated. See [Block reuse](#block-reuse).
 
 Cross-producer ordering is not guaranteed; per-producer FIFO is preserved.
 
@@ -192,14 +192,25 @@ Cross-producer ordering is not guaranteed; per-producer FIFO is preserved.
 Used for single-consumer pools (`MainThread`, concurrency-1 custom pools).
 
 The producer side matches `TaskQueue`.
-The consumer side is simpler: a plain (non-atomic) read index, no CAS on dequeue, and immediate block retirement to the graveyard when advancing.
+The consumer side is simpler: a plain (non-atomic) read index, no CAS on dequeue, and a block can be reused as soon as the consumer has moved on from it.
 
 `try_dequeue` must only be called from the designated consumer thread.
 Force shutdown from another thread delegates queue draining to that consumer via `discard_queues_requested`.
 
-### Shared block helpers
+### Block reuse
 
-`queue/detail/block_ops.hpp` provides `link_next_block` and `retire_block` shared by both queues.
+`queue/detail/BlockList.hpp` holds the blocks, the producer side, and the reuse of blocks for both queues.
+
+A queue allocates only when its backlog reaches a new peak.
+Blocks are not given back until the queue is destroyed, so a burst never has to allocate memory that an earlier burst already obtained.
+The cost is that a queue keeps enough memory for its largest backlog.
+
+A thread can be paused while it still refers to a block that has since been reused.
+Each use of a block therefore has a generation number, which is part of every reference to the block and of its `write`, `read` and `next` fields:
+
+- A compare exchange using an old reference fails, because the generation is different.
+- A block only opens for writing once it is linked into the queue, so a producer with an old reference can only claim a slot that consumers will reach.
+- Blocks stay allocated, so following an old reference is always safe.
 
 ### Lock-free vs wait-free
 
