@@ -32,6 +32,7 @@ jobs:
           apt-get update
           apt-get install -y \
             ccache \
+            gnupg \
             unzip
 
       - name: Install CMake
@@ -88,7 +89,7 @@ jobs:
           overwrite: true
 
       - name: SonarQube Scan
-        uses: SonarSource/sonarqube-scan-action@v5
+        uses: SonarSource/sonarqube-scan-action@v9
         if: ${{ !cancelled() }}
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
