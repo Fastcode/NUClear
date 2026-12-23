@@ -160,6 +160,10 @@ namespace threading {
                             }
                             else {
                                 Block* next = block->next.load(std::memory_order_acquire);
+                                if (next != nullptr && published < BLOCK_SIZE) {
+                                    // The block filled after we loaded `published`; look again for its last items.
+                                    continue;
+                                }
                                 if (next == nullptr) {
                                     // Producer may still be writing the first slot of an empty-looking block.
                                     if (published == 0 && block->write.load(std::memory_order_acquire) > 0) {
