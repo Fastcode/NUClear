@@ -60,10 +60,11 @@ namespace threading {
                 }
 
                 /**
-                 * Retire a fully drained block onto the graveyard list for deferred deletion.
+                 * Retire a block whose slots have all been claimed onto the graveyard list for deferred deletion.
                  *
                  * Producers can still be operating on a block after the consumer advances head past it
-                 * (e.g. a producer that loaded the tail before it advanced). To avoid use-after-free we
+                 * (e.g. a producer that loaded the tail before it advanced), and so can consumers that are still
+                 * moving out the items they claimed. To avoid use-after-free we
                  * never delete blocks while the queue is live; they are kept on a graveyard list and freed
                  * in the destructor. In steady state the graveyard length is bounded by the peak number of
                  * in-flight blocks.
@@ -71,7 +72,7 @@ namespace threading {
                  * @tparam Block the queue block type
                  *
                  * @param graveyard atomic head of the graveyard list
-                 * @param block     the block to retire (must not contain live payloads)
+                 * @param block     the block to retire (every slot must have been claimed by a consumer)
                  */
                 template <typename Block>
                 void retire_block(std::atomic<Block*>& graveyard, Block* block) {
