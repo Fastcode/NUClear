@@ -25,7 +25,7 @@
 namespace NUClear {
 namespace extension {
 
-    namespace {
+    namespace {  // sonar-resolve [fp] cpp:S1000 "only included by IOController.cpp"
 
         /**
          * RAII wake-then-lock handoff for the poll notifier pipe.

@@ -96,7 +96,7 @@ namespace message {
         std::set<std::shared_ptr<const util::GroupDescriptor>> target_groups;
 
         /// The time and thread information for when this reaction was created
-        Event created;
+        Event created{Event::now()};
         /// The time and thread information for when this reaction was started
         Event started;
         /// The time and thread information for when this reaction was finished

@@ -215,8 +215,9 @@ namespace util {
         using no  = std::false_type;
 
         template <typename F>
-        static auto test(int)
-            -> decltype(apply_function_fusion_call<F, Shared, Start, End>(std::declval<Arguments>()), yes());
+        static auto test(int) -> decltype(apply_function_fusion_call<F, Shared, Start, End>(
+                                              std::declval<Arguments>()),  // sonar-resolve cpp:S872 "SFINAE check"
+                                          yes());
         template <typename>
         static no test(...);
 

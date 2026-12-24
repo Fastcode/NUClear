@@ -494,7 +494,7 @@ public:
 }  // namespace NUClear
 
 // Domain Specific Language
-#include "dsl/word/Always.hpp"
+#include "dsl/word/Always.hpp"  // sonar-resolve cpp:S954 "these need the Reactor to be defined first"
 #include "dsl/word/Buffer.hpp"
 #include "dsl/word/Every.hpp"
 #include "dsl/word/Group.hpp"

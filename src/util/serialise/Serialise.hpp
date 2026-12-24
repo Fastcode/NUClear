@@ -82,7 +82,7 @@ namespace util {
                 if (in.size() != sizeof(T)) {
                     throw std::length_error("Serialised data is not the correct size");
                 }
-                return *reinterpret_cast<const T*>(in.data());
+                return *reinterpret_cast<const T*>(in.data());  // sonar-resolve cpp:S3630 "cannot memcpy into a T"
             }
 
             static uint64_t hash() {
@@ -107,7 +107,7 @@ namespace util {
                 out.reserve(sizeof(V) * size_t(std::distance(std::begin(in), std::end(in))));
 
                 for (const V& item : in) {
-                    const char* i = reinterpret_cast<const char*>(&item);
+                    const auto* i = reinterpret_cast<const char*>(&item);
                     out.insert(out.end(), i, i + sizeof(decltype(item)));
                 }
 
@@ -122,7 +122,8 @@ namespace util {
 
                 T out;
 
-                const auto* data = reinterpret_cast<const V*>(in.data());
+                const auto* data =
+                    reinterpret_cast<const V*>(in.data());  // sonar-resolve cpp:S3630 "trivially copyable"
 
                 out.insert(out.end(), data, data + (in.size() / sizeof(V)));
 

@@ -37,7 +37,9 @@ namespace util {
 
         // Single argument case
         template <typename Last>
-        void do_string_join(std::stringstream& out, const std::string& /*delimiter*/, Last&& last) {
+        void do_string_join(std::stringstream& out,  // sonar-resolve [fp] cpp:S995 "written to"
+                            const std::string& /*delimiter*/,
+                            Last&& last) {
             out << std::forward<Last>(last);
         }
 

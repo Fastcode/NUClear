@@ -39,9 +39,12 @@ namespace util {
             std::vector<Interface> ifaces;
 
             // First call with null to work out how much memory we need
-            ULONG size = 0;
-            if (GetAdaptersAddresses(AF_UNSPEC, 0, nullptr, nullptr, &size) != ERROR_BUFFER_OVERFLOW) {
-                throw std::runtime_error("Unable to query the list of network interfaces");
+            ULONG size         = 0;
+            const auto size_rv = GetAdaptersAddresses(AF_UNSPEC, 0, nullptr, nullptr, &size);
+            if (size_rv != ERROR_BUFFER_OVERFLOW) {
+                throw std::system_error(static_cast<int>(size_rv),
+                                        std::system_category(),
+                                        "Unable to query the list of network interfaces");
             }
             else {
                 // Allocate some memory now and call again
@@ -54,7 +57,9 @@ namespace util {
                                                &size);
                 if (rv != ERROR_SUCCESS) {
                     free(addrs);
-                    throw std::runtime_error("Unable to query the list of network interfaces");
+                    throw std::system_error(static_cast<int>(rv),
+                                            std::system_category(),
+                                            "Unable to query the list of network interfaces");
                 }
 
                 for (PIP_ADAPTER_ADDRESSES addr = addrs; addr != nullptr; addr = addr->Next) {
@@ -170,7 +175,7 @@ namespace util {
                     switch (it->ifa_addr->sa_family) {
                         case AF_INET: std::memcpy(&iface.ip, it->ifa_addr, sizeof(sockaddr_in)); break;
                         case AF_INET6: std::memcpy(&iface.ip, it->ifa_addr, sizeof(sockaddr_in6)); break;
-                        default: continue;
+                        default: continue;  // sonar-resolve cpp:S909 "skips interfaces with other address families"
                     }
 
                     if (it->ifa_netmask != nullptr) {

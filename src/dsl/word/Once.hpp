@@ -41,7 +41,7 @@ namespace dsl {
 
             // Post condition to unbind this reaction.
             template <typename DSL>
-            static void post_run(threading::ReactionTask& task) {
+            static void post_run(threading::ReactionTask& task) {  // sonar-resolve cpp:S995 "unbinds the reaction"
                 // Unbind:
                 task.parent->unbind();
             }

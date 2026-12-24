@@ -26,6 +26,7 @@
 #include <array>
 #include <cstring>
 #include <stdexcept>
+#include <string>
 #include <system_error>
 
 #include "../platform.hpp"
@@ -47,15 +48,15 @@ namespace util {
                     case AF_INET: return sizeof(sockaddr_in);
                     case AF_INET6: return sizeof(sockaddr_in6);
                     default:
-                        throw std::runtime_error("Cannot get size for socket address family "
-                                                 + std::to_string(sock.sa_family));
+                        throw std::invalid_argument("Cannot get size for socket address family "
+                                                    + std::to_string(sock.sa_family));
                 }
             }
 
             std::pair<std::string, in_port_t> address(bool numeric_host = false) const {
                 std::array<char, NI_MAXHOST> host{};
                 std::array<char, NI_MAXSERV> service{};
-                const int result = ::getnameinfo(reinterpret_cast<const sockaddr*>(&storage),
+                const int result = ::getnameinfo(&sock,
                                                  size(),
                                                  host.data(),
                                                  static_cast<socklen_t>(host.size()),

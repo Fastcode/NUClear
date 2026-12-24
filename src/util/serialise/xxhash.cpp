@@ -42,11 +42,11 @@ namespace util {
              * @return true if the system is little-endian, false if it is big-endian.
              */
             inline bool little_endian() {
-                const union {  // NOSONAR
+                const union {
                     uint16_t a;
                     uint8_t b;
                 } u{1};
-                return u.b != 0;  // NOSONAR
+                return u.b != 0;
             }
 
             /**

@@ -222,7 +222,7 @@ namespace extension {
                     std::vector<uint8_t> acked;
 
                     /// When we last sent data to this client
-                    std::chrono::steady_clock::time_point last_send;
+                    std::chrono::steady_clock::time_point last_send{std::chrono::steady_clock::now()};
                 };
 
                 /// Default constructor for the PacketQueue

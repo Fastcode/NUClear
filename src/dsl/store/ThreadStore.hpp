@@ -49,7 +49,9 @@ namespace dsl {
 
         template <typename DataType, int index>
         // NOLINTNEXTLINE(cppcoreguidelines-avoid-non-const-global-variables)
-        thread_local DataType* ThreadStore<DataType, index>::value = nullptr;
+        thread_local DataType*
+            ThreadStore<DataType, index>::value =  // sonar-resolve [fp] cpp:S1271 "a template parameter"
+            nullptr;
 
     }  // namespace store
 }  // namespace dsl

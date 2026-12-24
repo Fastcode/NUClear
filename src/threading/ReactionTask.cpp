@@ -52,7 +52,8 @@ namespace threading {
             // Run our callback
             callback(*this);
         }
-        catch (...) {  // NOLINT(bugprone-empty-catch)
+        // NOLINTNEXTLINE(bugprone-empty-catch)
+        catch (...) {  // sonar-resolve cpp:S2486 "nothing may escape this noexcept function"
             // This shouldn't happen, but either way no exceptions should ever leave this function
             // They should have all been caught and callback is noexcept
             // However somehow it still happens sometimes so we need to catch it

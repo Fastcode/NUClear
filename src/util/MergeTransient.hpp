@@ -29,7 +29,8 @@ namespace util {
     template <typename T>
     struct MergeTransients {
         static bool merge(T& t, T& d) {
-            d = t = d ? d : t;
+            t = d ? d : t;
+            d = t;
             return true;
         };
     };

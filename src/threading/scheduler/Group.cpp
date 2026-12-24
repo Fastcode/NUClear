@@ -59,7 +59,6 @@ namespace threading {
             : group(group), handle(std::move(handle)) {}
 
         Group::GroupLock::~GroupLock() {
-            std::vector<std::shared_ptr<LockHandle>> to_notify;
             bool removed_from_queue = false;
             bool was_locked         = false;
             int prev_tokens         = 0;
@@ -77,25 +76,14 @@ namespace threading {
                     group.queue.erase(it);
                     removed_from_queue = true;
                 }
-
-                int free_tokens = group.tokens.load(std::memory_order_relaxed);
-                for (const auto& h : group.queue) {
-                    free_tokens -= h->locked ? 0 : 1;
-
-                    if (free_tokens >= 0 && !h->locked && !h->notified) {
-                        h->notified = true;
-                        to_notify.push_back(h);
-                    }
-                }
             }
 
             if (removed_from_queue) {
                 group.slow_pending.fetch_sub(1, std::memory_order_acq_rel);
             }
 
-            for (const auto& h : to_notify) {
-                h->notify();
-            }
+            // Releasing the token or leaving the queue may have made room for other slow path waiters
+            group.notify_slow_path();
 
             // A negative pre-release count means a fast-path waiter has ALREADY reserved a slot (its
             // park_reconcile did the fetch_sub) and is parked waiting to be handed back in. It owns
@@ -303,21 +291,28 @@ namespace threading {
         }
 
         void Group::notify_slow_path() noexcept {
-            std::vector<std::shared_ptr<LockHandle>> to_notify;
-            /*mutex scope*/ {
-                const std::lock_guard<std::mutex> lock(mutex);
-                int free_tokens = tokens.load(std::memory_order_relaxed);
-                for (const auto& h : queue) {
-                    free_tokens -= h->locked ? 0 : 1;
-                    if (free_tokens >= 0 && !h->locked && !h->notified) {
-                        h->notified = true;
-                        to_notify.push_back(h);
-                    }
-                }
-            }
-            for (const auto& h : to_notify) {
+            // Notify outside the mutex, as the callback submits to a pool. Finding the waiters one at a time rather
+            // than collecting them first means nothing is allocated. Each waiter is only ever notified once so this
+            // ends.
+            for (auto h = next_to_notify(); h != nullptr; h = next_to_notify()) {
                 h->notify();
             }
+        }
+
+        std::shared_ptr<Group::LockHandle> Group::next_to_notify() {
+            const std::lock_guard<std::mutex> lock(mutex);
+            int free_tokens = tokens.load(std::memory_order_relaxed);
+            for (const auto& h : queue) {
+                free_tokens -= h->locked ? 0 : 1;
+                if (free_tokens < 0) {
+                    return nullptr;
+                }
+                if (!h->locked && !h->notified) {
+                    h->notified = true;
+                    return h;
+                }
+            }
+            return nullptr;
         }
 
         Group::DrainResult Group::drain_one_to_pool() noexcept {

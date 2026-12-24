@@ -24,6 +24,7 @@
 #define NUCLEAR_DSL_WORD_UDP_HPP
 
 #include <array>
+#include <cstring>
 #include <stdexcept>
 
 #include "../../threading/Reaction.hpp"
@@ -123,7 +124,7 @@ namespace dsl {
                 // that reference type is plain old data
                 template <typename T>
                 operator std::enable_if_t<std::is_trivially_copyable<T>::value, const T&>() {
-                    return *reinterpret_cast<const T*>(payload.data());
+                    return *reinterpret_cast<const T*>(payload.data());  // sonar-resolve cpp:S3630 "public API"
                 }
             };
 
@@ -142,12 +143,15 @@ namespace dsl {
                         bind_address = multicast_target;
                         switch (bind_address.sock.sa_family) {
                             case AF_INET: {
-                                bind_address.ipv4.sin_port        = htons(options.port);
-                                bind_address.ipv4.sin_addr.s_addr = htonl(INADDR_ANY);
+                                bind_address.ipv4.sin_port =
+                                    htons(options.port);  // sonar-resolve cpp:S1271 "htons is a macro on macOS"
+                                bind_address.ipv4.sin_addr.s_addr =
+                                    htonl(INADDR_ANY);  // sonar-resolve cpp:S1271 "htonl is a macro on macOS"
                             } break;
                             case AF_INET6: {
-                                bind_address.ipv6.sin6_port = htons(options.port);
-                                bind_address.ipv6.sin6_addr = in6addr_any;
+                                bind_address.ipv6.sin6_port =
+                                    htons(options.port);  // sonar-resolve cpp:S1271 "htons is a macro on macOS"
+                                bind_address.ipv6.sin6_addr = ::in6addr_any;
                             } break;
                             default: throw std::invalid_argument("Unknown socket family");
                         }
@@ -162,8 +166,10 @@ namespace dsl {
                 else {
                     if (options.bind_address.empty()) {
                         bind_address.ipv4.sin_family      = AF_INET;
-                        bind_address.ipv4.sin_port        = htons(options.port);
-                        bind_address.ipv4.sin_addr.s_addr = htonl(INADDR_ANY);
+                        bind_address.ipv4.sin_port =
+                            htons(options.port);  // sonar-resolve cpp:S1271 "htons is a macro on macOS"
+                        bind_address.ipv4.sin_addr.s_addr =
+                            htonl(INADDR_ANY);  // sonar-resolve cpp:S1271 "htonl is a macro on macOS"
                     }
                     else {
                         bind_address = util::network::resolve(options.bind_address, options.port);
@@ -186,17 +192,16 @@ namespace dsl {
                                                 "Unable to flag the socket as getting ancillary data");
                     }
                 }
-                else if (bind_address.sock.sa_family == AF_INET6) {
-                    if (::setsockopt(fd,
-                                     IPPROTO_IPV6,
-                                     IPV6_RECVPKTINFO,
-                                     reinterpret_cast<const char*>(&yes),
-                                     sizeof(yes))
-                        < 0) {
-                        throw std::system_error(network_errno,
-                                                std::system_category(),
-                                                "Unable to flag the socket as getting ancillary data");
-                    }
+                else if (bind_address.sock.sa_family == AF_INET6
+                         && ::setsockopt(fd,
+                                         IPPROTO_IPV6,
+                                         IPV6_RECVPKTINFO,
+                                         reinterpret_cast<const char*>(&yes),
+                                         sizeof(yes))
+                                < 0) {
+                    throw std::system_error(network_errno,
+                                            std::system_category(),
+                                            "Unable to flag the socket as getting ancillary data");
                 }
 
                 if (::setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, reinterpret_cast<char*>(&yes), sizeof(yes)) < 0) {
@@ -296,10 +301,10 @@ namespace dsl {
                 }
                 in_port_t port = 0;
                 if (bind_address.sock.sa_family == AF_INET) {
-                    port = ntohs(bind_address.ipv4.sin_port);
+                    port = ntohs(bind_address.ipv4.sin_port);  // sonar-resolve cpp:S1271 "ntohs is a macro on macOS"
                 }
                 else if (bind_address.sock.sa_family == AF_INET6) {
-                    port = ntohs(bind_address.ipv6.sin6_port);
+                    port = ntohs(bind_address.ipv6.sin6_port);  // sonar-resolve cpp:S1271 "ntohs is a macro on macOS"
                 }
                 else {
                     throw std::invalid_argument("Unknown socket family");
@@ -362,32 +367,33 @@ namespace dsl {
                                             "Unable to get the port from the UDP socket");
                 }
 
-                // Iterate through control headers to get IP information
-                for (cmsghdr* cmsg = CMSG_FIRSTHDR(&mh); cmsg != nullptr; cmsg = CMSG_NXTHDR(&mh, cmsg)) {
+                // Iterate through control headers until we find the IP information
+                bool found    = false;
+                cmsghdr* cmsg = CMSG_FIRSTHDR(&mh);
+                while (cmsg != nullptr && !found) {
                     // If we find an ipv4 packet info header
                     if (local.sock.sa_family == AF_INET && cmsg->cmsg_level == IPPROTO_IP
                         && cmsg->cmsg_type == IP_PKTINFO) {
 
-                        // Access the packet header information
-                        const auto* pi = reinterpret_cast<in_pktinfo*>(reinterpret_cast<char*>(cmsg) + sizeof(*cmsg));
+                        // Copy out the packet header information as it may not be aligned for the type
+                        in_pktinfo pi{};
+                        std::memcpy(&pi, reinterpret_cast<const char*>(cmsg) + sizeof(*cmsg), sizeof(pi));
                         local.ipv4.sin_family = AF_INET;
-                        local.ipv4.sin_addr   = pi->ipi_addr;
-
-                        // We are done
-                        break;
+                        local.ipv4.sin_addr   = pi.ipi_addr;
+                        found                 = true;
                     }
-
                     // If we find a ipv6 packet info header
-                    if (local.sock.sa_family == AF_INET6 && cmsg->cmsg_level == IPPROTO_IPV6
-                        && cmsg->cmsg_type == IPV6_PKTINFO) {
+                    else if (local.sock.sa_family == AF_INET6 && cmsg->cmsg_level == IPPROTO_IPV6
+                             && cmsg->cmsg_type == IPV6_PKTINFO) {
 
-                        // Access the packet header information
-                        const auto* pi = reinterpret_cast<in6_pktinfo*>(reinterpret_cast<char*>(cmsg) + sizeof(*cmsg));
-                        local.ipv6.sin6_addr = pi->ipi6_addr;
-
-                        // We are done
-                        break;
+                        // Copy out the packet header information as it may not be aligned for the type
+                        in6_pktinfo pi{};
+                        std::memcpy(&pi, reinterpret_cast<const char*>(cmsg) + sizeof(*cmsg), sizeof(pi));
+                        local.ipv6.sin6_addr = pi.ipi6_addr;
+                        found                = true;
                     }
+
+                    cmsg = CMSG_NXTHDR(&mh, cmsg);
                 }
 
                 return RecvResult{true, buffer, local, remote};
@@ -419,13 +425,12 @@ namespace dsl {
                                 return p;
                             }
                         }
-                        else if (iface.ip.sock.sa_family == AF_INET6) {
-                            if (std::memcmp(&iface.ip.ipv6.sin6_addr,
-                                            &result.local.ipv6.sin6_addr,
-                                            sizeof(result.local.ipv6.sin6_addr))
-                                == 0) {
-                                return p;
-                            }
+                        else if (iface.ip.sock.sa_family == AF_INET6
+                                 && std::memcmp(&iface.ip.ipv6.sin6_addr,
+                                                &result.local.ipv6.sin6_addr,
+                                                sizeof(result.local.ipv6.sin6_addr))
+                                        == 0) {
+                            return p;
                         }
                     }
                 }
@@ -457,17 +462,16 @@ namespace dsl {
                         p.remote  = result.remote;
 
                         // 255.255.255.255 is always a valid broadcast address
-                        if (result.local.ipv4.sin_addr.s_addr == htonl(INADDR_BROADCAST)) {
+                        if (result.local.ipv4.sin_addr.s_addr
+                            == htonl(INADDR_BROADCAST)) {  // sonar-resolve cpp:S1271 "htonl is a macro on macOS"
                             return p;
                         }
 
                         // Confirm that this packet was sent to one of our broadcast addresses
                         for (const auto& iface : util::network::get_interfaces()) {
-                            if (iface.broadcast.sock.sa_family == AF_INET) {
-                                if (iface.flags.broadcast
-                                    && iface.broadcast.ipv4.sin_addr.s_addr == result.local.ipv4.sin_addr.s_addr) {
-                                    return p;
-                                }
+                            if (iface.broadcast.sock.sa_family == AF_INET && iface.flags.broadcast
+                                && iface.broadcast.ipv4.sin_addr.s_addr == result.local.ipv4.sin_addr.s_addr) {
+                                return p;
                             }
                         }
                     }
@@ -494,7 +498,10 @@ namespace dsl {
 
                     const auto& a = result.local;
                     const bool multicast =
-                        (a.sock.sa_family == AF_INET && (ntohl(a.ipv4.sin_addr.s_addr) & 0xF0000000U) == 0xE0000000U)
+                        (a.sock.sa_family == AF_INET
+                         && (ntohl(a.ipv4.sin_addr.s_addr)  // sonar-resolve cpp:S1271 "ntohl is a macro on macOS"
+                             & 0xF0000000U)
+                                == 0xE0000000U)
                         || (a.sock.sa_family == AF_INET6 && a.ipv6.sin6_addr.s6_addr[0] == 0xFF);
 
                     // Only return multicast packets

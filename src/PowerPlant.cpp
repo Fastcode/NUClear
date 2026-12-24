@@ -23,6 +23,7 @@
 #include "PowerPlant.hpp"
 
 #include <memory>
+#include <system_error>
 #include <utility>
 
 #include "Configuration.hpp"
@@ -52,7 +53,8 @@ PowerPlant::PowerPlant(Configuration config, int argc, const char* argv[])
 
     // Stop people from making more then one powerplant
     if (powerplant != nullptr) {
-        throw std::runtime_error("There is already a powerplant in existence (There should be a single PowerPlant)");
+        throw std::system_error(std::make_error_code(std::errc::operation_not_permitted),
+                                "There is already a powerplant in existence (There should be a single PowerPlant)");
     }
 
     // Store our static variable

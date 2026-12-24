@@ -141,8 +141,9 @@ namespace extension {
                 : data(data), varint_bytes(varint_bytes) {
                 encode::varint(uint32_t(id << 3 | 2), std::back_inserter(data));  // Type and id
                 // C'mon clang-tidy I literally just changed the vector on the line above
+                // Store the current position so we can write the length later
                 // NOLINTNEXTLINE(cppcoreguidelines-prefer-member-initializer)
-                start = data.size();  // Store the current position so we can write the length later
+                start = data.size();  // sonar-resolve cpp:S3230 "must be read after the varint is written"
                 data.insert(data.end(), varint_bytes, 0);  // Reserve space for the length
             }
             SubMessage::~SubMessage() {

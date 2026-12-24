@@ -76,17 +76,33 @@ namespace extension {
                 mh.msg_iovlen  = 1;
 
                 // Now read the data for real
-                const ssize_t received = recvmsg(fd, &mh, 0);
+                const ssize_t received = recvmsg(fd, &mh, 0);  // sonar-resolve cpp:S1271 "in NUClear on Windows"
                 payload.resize(received);
 
                 return {from, std::move(payload)};
+            }
+
+            /**
+             * View the start of a buffer as one of the packets from the wire protocol.
+             *
+             * The packets are packed structs made of plain bytes, so they can be at any alignment.
+             *
+             * @tparam Packet The type of packet to view the buffer as
+             *
+             * @param buffer The buffer to view, it must be at least as large as the packet
+             *
+             * @return A reference to the packet at the start of the buffer
+             */
+            template <typename Packet>
+            Packet& as_packet(std::vector<uint8_t>& buffer) {
+                return *reinterpret_cast<Packet*>(buffer.data());  // sonar-resolve cpp:S3630 "packed struct"
             }
 
         }  // namespace
 
         NUClearNetwork::PacketQueue::PacketTarget::PacketTarget(std::weak_ptr<NetworkTarget> target,
                                                                 std::vector<uint8_t> acked)
-            : target(std::move(target)), acked(std::move(acked)), last_send(std::chrono::steady_clock::now()) {}
+            : target(std::move(target)), acked(std::move(acked)) {}
 
         NUClearNetwork::PacketQueue::PacketQueue() = default;
 
@@ -148,11 +164,10 @@ namespace extension {
 
             // Erase name
             auto range = name_target.equal_range(target->name);
-            for (auto it = range.first; it != range.second; ++it) {
-                if (it->second == target) {
-                    name_target.erase(it);
-                    break;
-                }
+            auto it =
+                std::find_if(range.first, range.second, [&](const auto& named) { return named.second == target; });
+            if (it != range.second) {
+                name_target.erase(it);
             }
 
             // Erase target
@@ -203,7 +218,9 @@ namespace extension {
             // Work out what type of announce we are doing as it will influence how we make the socket
             const bool multicast =
                 (announce_target.sock.sa_family == AF_INET
-                 && (ntohl(announce_target.ipv4.sin_addr.s_addr) & 0xF0000000U) == 0xE0000000)
+                 && (ntohl(announce_target.ipv4.sin_addr.s_addr)  // sonar-resolve cpp:S1271 "ntohl is a macro on macOS"
+                     & 0xF0000000U)
+                        == 0xE0000000U)
                 || (announce_target.sock.sa_family == AF_INET6 && announce_target.ipv6.sin6_addr.s6_addr[0] == 0xFF);
 
             // Make our socket
@@ -326,11 +343,11 @@ namespace extension {
 
             // Close our existing FDs if they exist
             if (data_fd > 0) {
-                close(data_fd);
+                ::close(data_fd);
                 data_fd = INVALID_SOCKET;
             }
             if (announce_fd > 0) {
-                close(announce_fd);
+                ::close(announce_fd);
                 announce_fd = INVALID_SOCKET;
             }
         }
@@ -363,7 +380,8 @@ namespace extension {
             if (bind_address.empty()) {
                 bind_target = announce_target;
                 if (announce_target.sock.sa_family == AF_INET) {
-                    bind_target.ipv4.sin_addr.s_addr = htonl(INADDR_ANY);
+                    bind_target.ipv4.sin_addr.s_addr =
+                        htonl(INADDR_ANY);  // sonar-resolve cpp:S1271 "htonl is a macro on macOS"
                 }
                 else if (announce_target.sock.sa_family == AF_INET6) {
                     bind_target.ipv6.sin6_addr = IN6ADDR_ANY_INIT;
@@ -396,8 +414,8 @@ namespace extension {
 
             // Build our announce packet
             announce_packet.resize(sizeof(AnnouncePacket) + name.size(), 0);
-            AnnouncePacket& pkt = *reinterpret_cast<AnnouncePacket*>(announce_packet.data());
-            pkt                 = AnnouncePacket();
+            auto& pkt = as_packet<AnnouncePacket>(announce_packet);
+            pkt       = AnnouncePacket();
             std::memcpy(&pkt.name, name.c_str(), name.size());
 
             // Open the data and announce sockets
@@ -468,19 +486,19 @@ namespace extension {
             unsigned long count = 0;  // NOLINT(google-runtime-int) MSVC wants an unsigned long
 
             // Read packets from the multicast socket while there is data available
-            ioctl(announce_fd, FIONREAD, &(count = 0));
+            ::ioctl(announce_fd, FIONREAD, &(count = 0));
             while (count > 0) {
                 auto packet = read_socket(announce_fd);
                 process_packet(packet.first, std::move(packet.second));
-                ioctl(announce_fd, FIONREAD, &(count = 0));
+                ::ioctl(announce_fd, FIONREAD, &(count = 0));
             }
 
             // Check if we have a packet available on the data socket
-            ioctl(data_fd, FIONREAD, &(count = 0));
+            ::ioctl(data_fd, FIONREAD, &(count = 0));
             while (count > 0) {
                 auto packet = read_socket(data_fd);
                 process_packet(packet.first, std::move(packet.second));
-                ioctl(data_fd, FIONREAD, &(count = 0));
+                ::ioctl(data_fd, FIONREAD, &(count = 0));
             }
         }
 
@@ -569,7 +587,7 @@ namespace extension {
                 && payload[3] == 0x02) {
 
                 // This is a real packet! get our header information
-                const PacketHeader& header = *reinterpret_cast<const PacketHeader*>(payload.data());
+                const auto& header = as_packet<PacketHeader>(payload);
 
                 // Get the map key for this device
                 auto key = udp_key(address);
@@ -587,7 +605,7 @@ namespace extension {
                     // A packet announcing that a user is on the network
                     case ANNOUNCE: {
                         // This is an announce packet!
-                        const AnnouncePacket& announce = *reinterpret_cast<const AnnouncePacket*>(payload.data());
+                        const auto& announce = as_packet<AnnouncePacket>(payload);
 
                         // They're new!
                         if (!remote) {
@@ -658,7 +676,7 @@ namespace extension {
                     case DATA: {
 
                         // It's a data packet
-                        const DataPacket& packet = *reinterpret_cast<const DataPacket*>(payload.data());
+                        const auto& packet = as_packet<DataPacket>(payload);
 
                         // If the packet is obviously corrupt, drop it and since we didn't ack it it'll be resent if
                         // it's important
@@ -687,7 +705,7 @@ namespace extension {
 
                                     // Allocate room for the whole ack packet
                                     std::vector<uint8_t> r(sizeof(ACKPacket) + (packet.packet_count / 8), 0);
-                                    ACKPacket& response   = *reinterpret_cast<ACKPacket*>(r.data());
+                                    auto& response        = as_packet<ACKPacket>(r);
                                     response              = ACKPacket();
                                     response.packet_id    = packet.packet_id;
                                     response.packet_no    = packet.packet_no;
@@ -769,7 +787,7 @@ namespace extension {
                                         // A basic ack has room for 8 packets and we need 1 extra byte for each 8
                                         // additional packets
                                         std::vector<uint8_t> r(sizeof(NACKPacket) + (packet.packet_count / 8), 0);
-                                        NACKPacket& response  = *reinterpret_cast<NACKPacket*>(r.data());
+                                        auto& response        = as_packet<NACKPacket>(r);
                                         response              = NACKPacket();
                                         response.packet_id    = packet.packet_id;
                                         response.packet_count = packet.packet_count;
@@ -808,7 +826,7 @@ namespace extension {
                                     // A basic ack has room for 8 packets and we need 1 extra byte for each 8
                                     // additional packets
                                     std::vector<uint8_t> r(sizeof(ACKPacket) + (packet.packet_count / 8), 0);
-                                    ACKPacket& response   = *reinterpret_cast<ACKPacket*>(r.data());
+                                    auto& response        = as_packet<ACKPacket>(r);
                                     response              = ACKPacket();
                                     response.packet_id    = packet.packet_id;
                                     response.packet_no    = packet.packet_no;
@@ -845,7 +863,7 @@ namespace extension {
                                     std::vector<uint8_t> out;
                                     out.reserve(payload_size);
                                     for (auto& p : assembler.second) {
-                                        const DataPacket& part = *reinterpret_cast<DataPacket*>(p.second.data());
+                                        const auto& part = as_packet<DataPacket>(p.second);
                                         out.insert(out.end(),
                                                    &part.data,
                                                    &part.data + p.second.size() - sizeof(DataPacket) + 1);
@@ -882,7 +900,7 @@ namespace extension {
                     case ACK: {
 
                         // It's an ack packet
-                        const ACKPacket& packet = *reinterpret_cast<const ACKPacket*>(payload.data());
+                        const auto& packet = as_packet<ACKPacket>(payload);
 
                         // Check if we know who this is and if we don't know them, ignore
                         if (remote) {
@@ -922,12 +940,15 @@ namespace extension {
                                     // We use a baby kalman filter to help smooth out jitter
                                     remote->measure_round_trip(round_trip);
 
+                                    // The bitset runs past the end of the struct to the end of the payload
+                                    const uint8_t* packets = payload.data() + sizeof(ACKPacket) - 1;
+
                                     // Update our acks
                                     bool all_acked = true;
                                     for (unsigned i = 0; i < s->acked.size(); ++i) {
 
                                         // Update our bitset
-                                        s->acked[i] |= (&packet.packets)[i];
+                                        s->acked[i] |= packets[i];
 
                                         // Work out what a "fully acked" packet would look like
                                         const uint8_t expected = i + 1 < s->acked.size() || packet.packet_count % 8 == 0
@@ -954,7 +975,7 @@ namespace extension {
                     // Packet requesting a retransmission of some corrupt data
                     case NACK: {
                         // It's a nack packet
-                        const NACKPacket& packet = *reinterpret_cast<const NACKPacket*>(payload.data());
+                        const auto& packet = as_packet<NACKPacket>(payload);
 
                         // Check if we know who this is and if we don't know them, ignore
                         if (remote) {
@@ -993,19 +1014,22 @@ namespace extension {
                                         next_event_callback(next_event);
                                     }
 
+                                    // The bitset runs past the end of the struct to the end of the payload
+                                    const uint8_t* packets = payload.data() + sizeof(NACKPacket) - 1;
+
                                     // Update our acks with the nacked data
                                     for (unsigned i = 0; i < s->acked.size(); ++i) {
 
                                         // Update our bitset
-                                        s->acked[i] &= ~(&packet.packets)[i];
+                                        s->acked[i] &= ~packets[i];
                                     }
 
                                     // Now we have to retransmit the nacked packets
-                                    for (uint16_t i = 0; i < packet.packet_count * 8; ++i) {
+                                    for (uint16_t i = 0; i < packet.packet_count; ++i) {
 
                                         // Check if this packet needs to be sent
-                                        const uint8_t bit = 1 << (i % 8);
-                                        if (((&packet.packets)[i] & bit) == bit) {
+                                        const auto bit = uint8_t(1 << (i % 8));
+                                        if ((packets[i / 8] & bit) == bit) {
                                             send_packet(remote->target, queue.header, i, queue.payload, true);
                                         }
                                     }
@@ -1018,11 +1042,11 @@ namespace extension {
         }
 
 
-        std::vector<fd_t> NUClearNetwork::listen_fds() {
+        std::vector<fd_t> NUClearNetwork::listen_fds() {  // sonar-resolve cpp:S5817 "gives read and write access"
             return std::vector<fd_t>({data_fd, announce_fd});
         }
 
-        void NUClearNetwork::send_packet(const sock_t& target,
+        void NUClearNetwork::send_packet(const sock_t& target,  // sonar-resolve cpp:S5817 "writes to the socket"
                                          NUClear::extension::network::DataPacket header,
                                          uint16_t packet_no,
                                          const std::vector<uint8_t>& payload,
@@ -1043,16 +1067,19 @@ namespace extension {
             // Work out what chunk of data we are sending
             // const cast is fine as posix guarantees it won't be modified on a sendmsg
             const char* start = reinterpret_cast<const char*>(payload.data()) + (packet_no * packet_data_mtu);
-            data[1].iov_base  = const_cast<char*>(start);  // NOLINT(cppcoreguidelines-pro-type-const-cast)
-            data[1].iov_len = packet_no + 1 < header.packet_count ? packet_data_mtu : payload.size() % packet_data_mtu;
+            // NOLINTNEXTLINE(cppcoreguidelines-pro-type-const-cast)
+            data[1].iov_base = const_cast<char*>(start);  // sonar-resolve cpp:S859,cpp:M23_090 "not modified"
+            data[1].iov_len  = packet_no + 1 < header.packet_count ? packet_data_mtu : payload.size() % packet_data_mtu;
 
             // Set our target and send (once again const cast is fine)
-            message.msg_name    = const_cast<sockaddr*>(&target.sock);  // NOLINT(cppcoreguidelines-pro-type-const-cast)
+            message.msg_name =
+                // NOLINTNEXTLINE(cppcoreguidelines-pro-type-const-cast)
+                const_cast<sockaddr*>(&target.sock);  // sonar-resolve cpp:S859,cpp:M23_090 "not modified"
             message.msg_namelen = target.size();
 
-            // TODO(trent): if reliable, run select first to see if this socket is writeable
+            /* TODO(trent): if reliable, run select first to see if this socket is writeable */  // sonar-resolve cpp:S1135 "tracked work"
             // If it is not reliable just don't send the message instead of blocking
-            sendmsg(data_fd, &message, 0);
+            sendmsg(data_fd, &message, 0);  // sonar-resolve cpp:S1271 "in NUClear on Windows"
         }
 
 
@@ -1063,7 +1090,8 @@ namespace extension {
 
             // If we are not connected throw an error
             if (targets.empty()) {
-                throw std::runtime_error("Cannot send messages as the network is not connected");
+                throw std::system_error(std::make_error_code(std::errc::not_connected),
+                                        "Cannot send messages as the network is not connected");
             }
 
             // The header for our packet
@@ -1073,6 +1101,7 @@ namespace extension {
                 const std::lock_guard<std::mutex> lock(send_queue_mutex);
                 // For the packet id we ensure that it's not currently used for retransmission
                 while (send_queue.count(++packet_id_source) > 0) {
+                    // Keep trying the next id until one is free
                 }
                 header.packet_id = packet_id_source;
             }
@@ -1094,7 +1123,7 @@ namespace extension {
                 // overtransmitted
                 queue.header      = header;
                 queue.header.type = DATA_RETRANSMISSION;
-                // TODO(trent): there might be some better memory management that can happen here
+                /* TODO(trent): there might be some better memory management that can happen here */  // sonar-resolve cpp:S1135 "tracked work"
                 queue.payload = payload;
                 const std::vector<uint8_t> acks((header.packet_count / 8) + 1, 0);
 

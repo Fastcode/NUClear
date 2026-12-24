@@ -83,7 +83,6 @@ namespace threading {
                      const GetThreadPool& thread_pool_fn,
                      const GetGroups& groups_fn)
             : parent(parent)
-            , id(next_id())
             , priority(priority_fn(*this))
             , should_inline(inline_fn(*this))
             , pool_descriptor(thread_pool_fn(*this))
@@ -130,7 +129,7 @@ namespace threading {
         /// The parent Reaction object which spawned this, or nullptr if this is a floating task
         std::shared_ptr<Reaction> parent;
         /// The task id of this task (the sequence number of this particular task)
-        NUClear::id_t id;
+        NUClear::id_t id{next_id()};
         /// If the task should execute inline
         bool run_inline{false};
 

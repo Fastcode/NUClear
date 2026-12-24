@@ -62,7 +62,7 @@ namespace threading {
 
     // Unbind mutates the reaction which this is a handle for
     // NOLINTNEXTLINE(readability-make-member-function-const)
-    void ReactionHandle::unbind() {
+    void ReactionHandle::unbind() {  // sonar-resolve cpp:S5817 "mutates the resource this is a handle for"
         auto c = context.lock();
         if (c) {
             c->unbind();

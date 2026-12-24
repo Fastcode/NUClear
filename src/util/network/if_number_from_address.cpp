@@ -25,8 +25,8 @@
 #include <algorithm>
 #include <cstring>
 #include <iterator>
-#include <stdexcept>
 #include <string>
+#include <system_error>
 #include <utility>
 #include <vector>
 
@@ -62,7 +62,8 @@ namespace util {
             sock_t s{};
             s.ipv6 = ipv6;
             auto a = s.address();
-            throw std::runtime_error("Could not find interface for address " + a.first + " (is it up?)");
+            throw std::system_error(std::make_error_code(std::errc::address_not_available),
+                                    "Could not find interface for address " + a.first + " (is it up?)");
         }
 
     }  // namespace network

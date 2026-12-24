@@ -122,7 +122,7 @@ namespace util {
                                                              // The API for __cxa_demangle REQUIRES us to call free
                                                              // No choice here so suppress the linter
                                                              // NOLINTNEXTLINE(cppcoreguidelines-no-malloc)
-                                                             std::free(ptr);  // NOSONAR
+                                                             std::free(ptr);  // sonar-resolve cpp:S1231 "needed by API"
                                                          }};
         if (res != nullptr) {
             std::string demangled = res.get();

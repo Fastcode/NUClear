@@ -22,15 +22,15 @@
 
 #include "precise_sleep.hpp"
 
-#include <time.h>  // NOLINT(modernize-deprecated-headers) Technically nanosleep lives in time.h not ctime
+// NOLINTNEXTLINE(modernize-deprecated-headers) Technically nanosleep lives in time.h not ctime
+#include <time.h>  // sonar-resolve cpp:S991 "nanosleep is only in time.h"
 
 #include <chrono>
-#include <ctime>
 
 #if defined(_WIN32)
 
     #include <cstdint>
-    #include <stdexcept>
+    #include <system_error>
 
     #include "platform.hpp"
 
@@ -51,7 +51,9 @@ namespace util {
             &&
     #endif
             (timer = CreateWaitableTimer(NULL, TRUE, NULL)) == NULL) {
-            throw std::runtime_error("Failed to create waitable timer");
+            throw std::system_error(static_cast<int>(GetLastError()),
+                                    std::system_category(),
+                                    "Failed to create waitable timer");
         }
 
         ::SetWaitableTimer(timer, &ft, 0, nullptr, nullptr, 0);
@@ -75,6 +77,7 @@ namespace util {
         ts.tv_nsec = (ns - std::chrono::seconds(ts.tv_sec)).count();
 
         while (::nanosleep(&ts, &ts) == -1 && errno == EINTR) {
+            // Interrupted by a signal, sleep for whatever time is left
         }
     }
 
