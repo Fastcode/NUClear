@@ -260,7 +260,18 @@ namespace threading {
                                                             const bool& clear_idle) noexcept;
             void park_reconcile(const std::shared_ptr<std::atomic<bool>>& slot) noexcept;
             void release_token() noexcept;
+            /**
+             * Notify every slow path waiter that could now lock and hasn't been notified yet.
+             *
+             * This is called from destructors, so it must not do anything that can throw such as allocating.
+             */
             void notify_slow_path() noexcept;
+            /**
+             * Find the next slow path waiter that could now lock and mark it as notified.
+             *
+             * @return the handle to notify once the mutex is released, or nullptr if there are none
+             */
+            std::shared_ptr<LockHandle> next_to_notify();
             DrainResult drain_one_to_pool() noexcept;
             std::unique_ptr<Lock> make_running_lock();
 
