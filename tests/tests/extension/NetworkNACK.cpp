@@ -23,7 +23,6 @@
 #include <array>
 #include <catch2/catch_test_macros.hpp>
 #include <chrono>
-#include <cstddef>
 #include <cstdint>
 #include <cstring>
 #include <string>
@@ -35,6 +34,10 @@
 #include "util/FileDescriptor.hpp"
 #include "util/network/sock_t.hpp"
 #include "util/platform.hpp"
+
+#ifndef _WIN32
+    #include <sys/select.h>
+#endif  // _WIN32
 
 namespace {
 
@@ -127,7 +130,7 @@ SCENARIO("Only the packets named in a NACK are retransmitted", "[extension][netw
         network.set_packet_callback([](const NUClearNetwork::NetworkTarget& /*target*/,
                                        const uint64_t& /*hash*/,
                                        const bool& /*reliable*/,
-                                       std::vector<uint8_t>&& /*payload*/) {});
+                                       const std::vector<uint8_t>& /*payload*/) {});
         network.set_join_callback(
             [&](const NUClearNetwork::NetworkTarget& target) { joined = joined || target.name == "peer"; });
         network.set_leave_callback([](const NUClearNetwork::NetworkTarget& /*target*/) {});
