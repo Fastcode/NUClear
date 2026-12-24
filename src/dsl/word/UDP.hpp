@@ -24,6 +24,7 @@
 #define NUCLEAR_DSL_WORD_UDP_HPP
 
 #include <array>
+#include <cstring>
 #include <stdexcept>
 
 #include "../../threading/Reaction.hpp"
@@ -147,7 +148,7 @@ namespace dsl {
                             } break;
                             case AF_INET6: {
                                 bind_address.ipv6.sin6_port = htons(options.port);
-                                bind_address.ipv6.sin6_addr = in6addr_any;
+                                bind_address.ipv6.sin6_addr = ::in6addr_any;
                             } break;
                             default: throw std::invalid_argument("Unknown socket family");
                         }
@@ -186,17 +187,16 @@ namespace dsl {
                                                 "Unable to flag the socket as getting ancillary data");
                     }
                 }
-                else if (bind_address.sock.sa_family == AF_INET6) {
-                    if (::setsockopt(fd,
-                                     IPPROTO_IPV6,
-                                     IPV6_RECVPKTINFO,
-                                     reinterpret_cast<const char*>(&yes),
-                                     sizeof(yes))
-                        < 0) {
-                        throw std::system_error(network_errno,
-                                                std::system_category(),
-                                                "Unable to flag the socket as getting ancillary data");
-                    }
+                else if (bind_address.sock.sa_family == AF_INET6
+                         && ::setsockopt(fd,
+                                         IPPROTO_IPV6,
+                                         IPV6_RECVPKTINFO,
+                                         reinterpret_cast<const char*>(&yes),
+                                         sizeof(yes))
+                                < 0) {
+                    throw std::system_error(network_errno,
+                                            std::system_category(),
+                                            "Unable to flag the socket as getting ancillary data");
                 }
 
                 if (::setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, reinterpret_cast<char*>(&yes), sizeof(yes)) < 0) {
@@ -362,31 +362,29 @@ namespace dsl {
                                             "Unable to get the port from the UDP socket");
                 }
 
-                // Iterate through control headers to get IP information
-                for (cmsghdr* cmsg = CMSG_FIRSTHDR(&mh); cmsg != nullptr; cmsg = CMSG_NXTHDR(&mh, cmsg)) {
+                // Iterate through control headers until we find the IP information
+                bool found = false;
+                for (cmsghdr* cmsg = CMSG_FIRSTHDR(&mh); cmsg != nullptr && !found; cmsg = CMSG_NXTHDR(&mh, cmsg)) {
                     // If we find an ipv4 packet info header
                     if (local.sock.sa_family == AF_INET && cmsg->cmsg_level == IPPROTO_IP
                         && cmsg->cmsg_type == IP_PKTINFO) {
 
-                        // Access the packet header information
-                        const auto* pi = reinterpret_cast<in_pktinfo*>(reinterpret_cast<char*>(cmsg) + sizeof(*cmsg));
+                        // Copy out the packet header information as it may not be aligned for the type
+                        in_pktinfo pi{};
+                        std::memcpy(&pi, reinterpret_cast<const char*>(cmsg) + sizeof(*cmsg), sizeof(pi));
                         local.ipv4.sin_family = AF_INET;
-                        local.ipv4.sin_addr   = pi->ipi_addr;
-
-                        // We are done
-                        break;
+                        local.ipv4.sin_addr   = pi.ipi_addr;
+                        found                 = true;
                     }
-
                     // If we find a ipv6 packet info header
-                    if (local.sock.sa_family == AF_INET6 && cmsg->cmsg_level == IPPROTO_IPV6
-                        && cmsg->cmsg_type == IPV6_PKTINFO) {
+                    else if (local.sock.sa_family == AF_INET6 && cmsg->cmsg_level == IPPROTO_IPV6
+                             && cmsg->cmsg_type == IPV6_PKTINFO) {
 
-                        // Access the packet header information
-                        const auto* pi = reinterpret_cast<in6_pktinfo*>(reinterpret_cast<char*>(cmsg) + sizeof(*cmsg));
-                        local.ipv6.sin6_addr = pi->ipi6_addr;
-
-                        // We are done
-                        break;
+                        // Copy out the packet header information as it may not be aligned for the type
+                        in6_pktinfo pi{};
+                        std::memcpy(&pi, reinterpret_cast<const char*>(cmsg) + sizeof(*cmsg), sizeof(pi));
+                        local.ipv6.sin6_addr = pi.ipi6_addr;
+                        found                = true;
                     }
                 }
 
@@ -419,13 +417,12 @@ namespace dsl {
                                 return p;
                             }
                         }
-                        else if (iface.ip.sock.sa_family == AF_INET6) {
-                            if (std::memcmp(&iface.ip.ipv6.sin6_addr,
-                                            &result.local.ipv6.sin6_addr,
-                                            sizeof(result.local.ipv6.sin6_addr))
-                                == 0) {
-                                return p;
-                            }
+                        else if (iface.ip.sock.sa_family == AF_INET6
+                                 && std::memcmp(&iface.ip.ipv6.sin6_addr,
+                                                &result.local.ipv6.sin6_addr,
+                                                sizeof(result.local.ipv6.sin6_addr))
+                                        == 0) {
+                            return p;
                         }
                     }
                 }
@@ -463,11 +460,9 @@ namespace dsl {
 
                         // Confirm that this packet was sent to one of our broadcast addresses
                         for (const auto& iface : util::network::get_interfaces()) {
-                            if (iface.broadcast.sock.sa_family == AF_INET) {
-                                if (iface.flags.broadcast
-                                    && iface.broadcast.ipv4.sin_addr.s_addr == result.local.ipv4.sin_addr.s_addr) {
-                                    return p;
-                                }
+                            if (iface.broadcast.sock.sa_family == AF_INET && iface.flags.broadcast
+                                && iface.broadcast.ipv4.sin_addr.s_addr == result.local.ipv4.sin_addr.s_addr) {
+                                return p;
                             }
                         }
                     }

@@ -82,11 +82,27 @@ namespace extension {
                 return {from, std::move(payload)};
             }
 
+            /**
+             * View the start of a buffer as one of the packets from the wire protocol.
+             *
+             * The packets are packed structs made of plain bytes, so they can be at any alignment.
+             *
+             * @tparam Packet The type of packet to view the buffer as
+             *
+             * @param buffer The buffer to view, it must be at least as large as the packet
+             *
+             * @return A reference to the packet at the start of the buffer
+             */
+            template <typename Packet>
+            Packet& as_packet(std::vector<uint8_t>& buffer) {
+                return *reinterpret_cast<Packet*>(buffer.data());
+            }
+
         }  // namespace
 
         NUClearNetwork::PacketQueue::PacketTarget::PacketTarget(std::weak_ptr<NetworkTarget> target,
                                                                 std::vector<uint8_t> acked)
-            : target(std::move(target)), acked(std::move(acked)), last_send(std::chrono::steady_clock::now()) {}
+            : target(std::move(target)), acked(std::move(acked)) {}
 
         NUClearNetwork::PacketQueue::PacketQueue() = default;
 
@@ -148,11 +164,10 @@ namespace extension {
 
             // Erase name
             auto range = name_target.equal_range(target->name);
-            for (auto it = range.first; it != range.second; ++it) {
-                if (it->second == target) {
-                    name_target.erase(it);
-                    break;
-                }
+            auto it =
+                std::find_if(range.first, range.second, [&](const auto& named) { return named.second == target; });
+            if (it != range.second) {
+                name_target.erase(it);
             }
 
             // Erase target
@@ -203,7 +218,7 @@ namespace extension {
             // Work out what type of announce we are doing as it will influence how we make the socket
             const bool multicast =
                 (announce_target.sock.sa_family == AF_INET
-                 && (ntohl(announce_target.ipv4.sin_addr.s_addr) & 0xF0000000U) == 0xE0000000)
+                 && (ntohl(announce_target.ipv4.sin_addr.s_addr) & 0xF0000000U) == 0xE0000000U)
                 || (announce_target.sock.sa_family == AF_INET6 && announce_target.ipv6.sin6_addr.s6_addr[0] == 0xFF);
 
             // Make our socket
@@ -326,11 +341,11 @@ namespace extension {
 
             // Close our existing FDs if they exist
             if (data_fd > 0) {
-                close(data_fd);
+                ::close(data_fd);
                 data_fd = INVALID_SOCKET;
             }
             if (announce_fd > 0) {
-                close(announce_fd);
+                ::close(announce_fd);
                 announce_fd = INVALID_SOCKET;
             }
         }
@@ -396,7 +411,7 @@ namespace extension {
 
             // Build our announce packet
             announce_packet.resize(sizeof(AnnouncePacket) + name.size(), 0);
-            AnnouncePacket& pkt = *reinterpret_cast<AnnouncePacket*>(announce_packet.data());
+            AnnouncePacket& pkt = as_packet<AnnouncePacket>(announce_packet);
             pkt                 = AnnouncePacket();
             std::memcpy(&pkt.name, name.c_str(), name.size());
 
@@ -468,19 +483,19 @@ namespace extension {
             unsigned long count = 0;  // NOLINT(google-runtime-int) MSVC wants an unsigned long
 
             // Read packets from the multicast socket while there is data available
-            ioctl(announce_fd, FIONREAD, &(count = 0));
+            ::ioctl(announce_fd, FIONREAD, &(count = 0));
             while (count > 0) {
                 auto packet = read_socket(announce_fd);
                 process_packet(packet.first, std::move(packet.second));
-                ioctl(announce_fd, FIONREAD, &(count = 0));
+                ::ioctl(announce_fd, FIONREAD, &(count = 0));
             }
 
             // Check if we have a packet available on the data socket
-            ioctl(data_fd, FIONREAD, &(count = 0));
+            ::ioctl(data_fd, FIONREAD, &(count = 0));
             while (count > 0) {
                 auto packet = read_socket(data_fd);
                 process_packet(packet.first, std::move(packet.second));
-                ioctl(data_fd, FIONREAD, &(count = 0));
+                ::ioctl(data_fd, FIONREAD, &(count = 0));
             }
         }
 
@@ -569,7 +584,7 @@ namespace extension {
                 && payload[3] == 0x02) {
 
                 // This is a real packet! get our header information
-                const PacketHeader& header = *reinterpret_cast<const PacketHeader*>(payload.data());
+                const PacketHeader& header = as_packet<PacketHeader>(payload);
 
                 // Get the map key for this device
                 auto key = udp_key(address);
@@ -587,7 +602,7 @@ namespace extension {
                     // A packet announcing that a user is on the network
                     case ANNOUNCE: {
                         // This is an announce packet!
-                        const AnnouncePacket& announce = *reinterpret_cast<const AnnouncePacket*>(payload.data());
+                        const AnnouncePacket& announce = as_packet<AnnouncePacket>(payload);
 
                         // They're new!
                         if (!remote) {
@@ -658,7 +673,7 @@ namespace extension {
                     case DATA: {
 
                         // It's a data packet
-                        const DataPacket& packet = *reinterpret_cast<const DataPacket*>(payload.data());
+                        const DataPacket& packet = as_packet<DataPacket>(payload);
 
                         // If the packet is obviously corrupt, drop it and since we didn't ack it it'll be resent if
                         // it's important
@@ -687,7 +702,7 @@ namespace extension {
 
                                     // Allocate room for the whole ack packet
                                     std::vector<uint8_t> r(sizeof(ACKPacket) + (packet.packet_count / 8), 0);
-                                    ACKPacket& response   = *reinterpret_cast<ACKPacket*>(r.data());
+                                    ACKPacket& response   = as_packet<ACKPacket>(r);
                                     response              = ACKPacket();
                                     response.packet_id    = packet.packet_id;
                                     response.packet_no    = packet.packet_no;
@@ -769,7 +784,7 @@ namespace extension {
                                         // A basic ack has room for 8 packets and we need 1 extra byte for each 8
                                         // additional packets
                                         std::vector<uint8_t> r(sizeof(NACKPacket) + (packet.packet_count / 8), 0);
-                                        NACKPacket& response  = *reinterpret_cast<NACKPacket*>(r.data());
+                                        NACKPacket& response  = as_packet<NACKPacket>(r);
                                         response              = NACKPacket();
                                         response.packet_id    = packet.packet_id;
                                         response.packet_count = packet.packet_count;
@@ -808,7 +823,7 @@ namespace extension {
                                     // A basic ack has room for 8 packets and we need 1 extra byte for each 8
                                     // additional packets
                                     std::vector<uint8_t> r(sizeof(ACKPacket) + (packet.packet_count / 8), 0);
-                                    ACKPacket& response   = *reinterpret_cast<ACKPacket*>(r.data());
+                                    ACKPacket& response   = as_packet<ACKPacket>(r);
                                     response              = ACKPacket();
                                     response.packet_id    = packet.packet_id;
                                     response.packet_no    = packet.packet_no;
@@ -845,7 +860,7 @@ namespace extension {
                                     std::vector<uint8_t> out;
                                     out.reserve(payload_size);
                                     for (auto& p : assembler.second) {
-                                        const DataPacket& part = *reinterpret_cast<DataPacket*>(p.second.data());
+                                        const DataPacket& part = as_packet<DataPacket>(p.second);
                                         out.insert(out.end(),
                                                    &part.data,
                                                    &part.data + p.second.size() - sizeof(DataPacket) + 1);
@@ -882,7 +897,7 @@ namespace extension {
                     case ACK: {
 
                         // It's an ack packet
-                        const ACKPacket& packet = *reinterpret_cast<const ACKPacket*>(payload.data());
+                        const ACKPacket& packet = as_packet<ACKPacket>(payload);
 
                         // Check if we know who this is and if we don't know them, ignore
                         if (remote) {
@@ -957,7 +972,7 @@ namespace extension {
                     // Packet requesting a retransmission of some corrupt data
                     case NACK: {
                         // It's a nack packet
-                        const NACKPacket& packet = *reinterpret_cast<const NACKPacket*>(payload.data());
+                        const NACKPacket& packet = as_packet<NACKPacket>(payload);
 
                         // Check if we know who this is and if we don't know them, ignore
                         if (remote) {
@@ -1024,7 +1039,7 @@ namespace extension {
         }
 
 
-        std::vector<fd_t> NUClearNetwork::listen_fds() {
+        std::vector<fd_t> NUClearNetwork::listen_fds() const {
             return std::vector<fd_t>({data_fd, announce_fd});
         }
 
@@ -1032,7 +1047,7 @@ namespace extension {
                                          NUClear::extension::network::DataPacket header,
                                          uint16_t packet_no,
                                          const std::vector<uint8_t>& payload,
-                                         const bool& /*reliable*/) {
+                                         const bool& /*reliable*/) const {
 
             // Our packet we are sending
             msghdr message{};
@@ -1056,7 +1071,7 @@ namespace extension {
             message.msg_name    = const_cast<sockaddr*>(&target.sock);  // NOLINT(cppcoreguidelines-pro-type-const-cast)
             message.msg_namelen = target.size();
 
-            // TODO(trent): if reliable, run select first to see if this socket is writeable
+            // This could be improved by running select first for reliable packets to see if this socket is writeable.
             // If it is not reliable just don't send the message instead of blocking
             sendmsg(data_fd, &message, 0);
         }
@@ -1079,6 +1094,7 @@ namespace extension {
                 const std::lock_guard<std::mutex> lock(send_queue_mutex);
                 // For the packet id we ensure that it's not currently used for retransmission
                 while (send_queue.count(++packet_id_source) > 0) {
+                    // Keep trying the next id until one is free
                 }
                 header.packet_id = packet_id_source;
             }
@@ -1100,7 +1116,7 @@ namespace extension {
                 // overtransmitted
                 queue.header      = header;
                 queue.header.type = DATA_RETRANSMISSION;
-                // TODO(trent): there might be some better memory management that can happen here
+                // This copies the payload, there might be some better memory management that can happen here
                 queue.payload = payload;
                 const std::vector<uint8_t> acks((header.packet_count / 8) + 1, 0);
 

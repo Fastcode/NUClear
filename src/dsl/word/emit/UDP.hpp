@@ -154,12 +154,10 @@ namespace dsl {
                     }
 
                     // Bind a local port if requested
-                    if (!from_addr.empty() || from_port != 0) {
-                        if (::bind(fd, &local.sock, local.size()) != 0) {
-                            throw std::system_error(network_errno,
-                                                    std::system_category(),
-                                                    "Unable to bind the UDP socket to the port");
-                        }
+                    if ((!from_addr.empty() || from_port != 0) && ::bind(fd, &local.sock, local.size()) != 0) {
+                        throw std::system_error(network_errno,
+                                                std::system_category(),
+                                                "Unable to bind the UDP socket to the port");
                     }
 
                     // Assume that if the user is sending a broadcast they want to enable broadcasting

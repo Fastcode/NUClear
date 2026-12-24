@@ -205,7 +205,7 @@ namespace extension {
              *
              * @return A list of file descriptors that the system listens on
              */
-            std::vector<fd_t> listen_fds();
+            std::vector<fd_t> listen_fds() const;
 
         private:
             struct PacketQueue {
@@ -222,7 +222,7 @@ namespace extension {
                     std::vector<uint8_t> acked;
 
                     /// When we last sent data to this client
-                    std::chrono::steady_clock::time_point last_send;
+                    std::chrono::steady_clock::time_point last_send{std::chrono::steady_clock::now()};
                 };
 
                 /// Default constructor for the PacketQueue
@@ -284,7 +284,7 @@ namespace extension {
                              DataPacket header,
                              uint16_t packet_no,
                              const std::vector<uint8_t>& payload,
-                             const bool& reliable);
+                             const bool& reliable) const;
 
             /**
              * Get the map key for this socket address.
