@@ -26,17 +26,19 @@ jobs:
     env:
       BUILD_WRAPPER_OUT_DIR: build_wrapper_output_directory # Directory where build-wrapper output will be placed
     steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0 # Shallow clones should be disabled for a better relevancy of analysis
-
+      # Without git the checkout has no history, and Sonar can't tell which lines a pull request changed
       - name: Install Prerequisites
         run: |
           apt-get update
           apt-get install -y \
             ccache \
+            git \
             gnupg \
             unzip
+
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # Shallow clones should be disabled for a better relevancy of analysis
 
       - name: Install CMake
         uses: lukka/get-cmake@v3.30.5
