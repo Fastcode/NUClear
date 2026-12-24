@@ -55,7 +55,7 @@ namespace util {
             std::pair<std::string, in_port_t> address(bool numeric_host = false) const {
                 std::array<char, NI_MAXHOST> host{};
                 std::array<char, NI_MAXSERV> service{};
-                const int result = ::getnameinfo(reinterpret_cast<const sockaddr*>(&storage),
+                const int result = ::getnameinfo(&sock,
                                                  size(),
                                                  host.data(),
                                                  static_cast<socklen_t>(host.size()),
