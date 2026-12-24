@@ -33,9 +33,11 @@
 namespace NUClear {
 namespace threading {
 
-    Reaction::Reaction(Reactor& reactor, ReactionIdentifiers&& identifiers_, TaskGenerator&& generator)
+    Reaction::Reaction(Reactor& reactor,
+                       ReactionIdentifiers&& identifiers,  // sonar-resolve [fp] cpp:S1117 "initialises the field"
+                       TaskGenerator&& generator)
         : reactor(reactor)
-        , identifiers(std::make_shared<ReactionIdentifiers>(std::move(identifiers_)))
+        , identifiers(std::make_shared<ReactionIdentifiers>(std::move(identifiers)))
         , generator(std::move(generator)) {}
 
     Reaction::~Reaction() = default;

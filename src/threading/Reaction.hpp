@@ -57,7 +57,7 @@ namespace threading {
      * It also holds a function which is used to generate databound Task objects.
      * i.e. callback with the function arguments already loaded and ready to run.
      */
-    class Reaction : public std::enable_shared_from_this<Reaction> {  // sonar-resolve cpp:S5414 "public API"
+    class Reaction : public std::enable_shared_from_this<Reaction> {
         // Reaction handles are given to user code to enable and disable the reaction
         friend class ReactionHandle;
         friend class ReactionTask;
@@ -71,10 +71,10 @@ namespace threading {
          * Constructs a new Reaction with the passed callback generator and options.
          *
          * @param reactor     The reactor this belongs to
-         * @param identifiers_ String identification information for the reaction
+         * @param identifiers String identification information for the reaction
          * @param callback    The callback generator function (creates databound callbacks)
          */
-        Reaction(Reactor& reactor, ReactionIdentifiers&& identifiers_, TaskGenerator&& generator);
+        Reaction(Reactor& reactor, ReactionIdentifiers&& identifiers, TaskGenerator&& generator);
 
         // No copying or moving this class
         Reaction(const Reaction&)            = delete;

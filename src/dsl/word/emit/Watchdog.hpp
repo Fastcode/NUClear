@@ -112,9 +112,7 @@ namespace dsl {
              * @return A WatchdogServicer object which will update the service time of the specified watchdog
              */
             template <typename WatchdogGroup, typename RuntimeType>
-            std::unique_ptr<WatchdogServicer<WatchdogGroup, RuntimeType>>
-                ServiceWatchdog(  // sonar-resolve cpp:S100 "public API name"
-                    RuntimeType&& data) {
+            std::unique_ptr<WatchdogServicer<WatchdogGroup, RuntimeType>> ServiceWatchdog(RuntimeType&& data) {
                 return std::make_unique<WatchdogServicer<WatchdogGroup, RuntimeType>>(std::forward<RuntimeType>(data));
             }
 
@@ -126,8 +124,7 @@ namespace dsl {
              * @return WatchdogServicer<WatchdogGroup, void>
              */
             template <typename WatchdogGroup>
-            std::unique_ptr<WatchdogServicer<WatchdogGroup, void>>
-                ServiceWatchdog() {  // sonar-resolve cpp:S100 "public API name"
+            std::unique_ptr<WatchdogServicer<WatchdogGroup, void>> ServiceWatchdog() {
                 return std::make_unique<WatchdogServicer<WatchdogGroup, void>>();
             }
 

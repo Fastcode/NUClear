@@ -163,7 +163,7 @@ namespace dsl {
  *
  * @author Trent Houliston
  */
-class Reactor {  // sonar-resolve cpp:S5414 "public API"
+class Reactor {
 public:
     friend class PowerPlant;
 
@@ -285,7 +285,7 @@ protected:
 
     /// @copydoc dsl::word::emit::ServiceWatchdog
     template <typename WatchdogGroup, typename... Arguments>
-    auto ServiceWatchdog(Arguments&&... args) {  // sonar-resolve cpp:S100 "public API name"
+    auto ServiceWatchdog(Arguments&&... args) {
         return dsl::word::emit::ServiceWatchdog<WatchdogGroup>(std::forward<Arguments>(args)...);
     }
 
