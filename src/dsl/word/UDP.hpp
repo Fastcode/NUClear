@@ -368,8 +368,9 @@ namespace dsl {
                 }
 
                 // Iterate through control headers until we find the IP information
-                bool found = false;
-                for (cmsghdr* cmsg = CMSG_FIRSTHDR(&mh); cmsg != nullptr && !found; cmsg = CMSG_NXTHDR(&mh, cmsg)) {
+                bool found    = false;
+                cmsghdr* cmsg = CMSG_FIRSTHDR(&mh);
+                while (cmsg != nullptr && !found) {
                     // If we find an ipv4 packet info header
                     if (local.sock.sa_family == AF_INET && cmsg->cmsg_level == IPPROTO_IP
                         && cmsg->cmsg_type == IP_PKTINFO) {
@@ -391,6 +392,8 @@ namespace dsl {
                         local.ipv6.sin6_addr = pi.ipi6_addr;
                         found                = true;
                     }
+
+                    cmsg = CMSG_NXTHDR(&mh, cmsg);
                 }
 
                 return RecvResult{true, buffer, local, remote};
