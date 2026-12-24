@@ -182,8 +182,8 @@ Consumers read committed slots and advance head/tail as blocks drain.
 Used where multiple pool threads dequeue concurrently.
 
 - **Producers**: wait-free slot claim within a non-full block; lock-free block linking when a block overflows.
-- **Consumers**: CAS on per-block read index; may spin briefly waiting for a producer to commit a slot.
-- **Graveyard**: fully drained blocks are retired to a graveyard list rather than deleted immediately, so producers still referencing an old block via `tail` cannot use freed memory. Blocks are freed when the queue is destroyed.
+- **Consumers**: CAS on per-block read index; may spin briefly waiting for a producer to commit a slot. A consumer only moves on from a block once all 64 of its slots have been claimed.
+- **Graveyard**: blocks whose slots have all been claimed are retired to a graveyard list rather than deleted immediately, so producers still referencing an old block via `tail`, and consumers still moving items out of it, cannot use freed memory. Blocks are freed when the queue is destroyed.
 
 Cross-producer ordering is not guaranteed; per-producer FIFO is preserved.
 

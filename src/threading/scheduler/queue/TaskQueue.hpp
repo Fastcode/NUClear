@@ -42,8 +42,8 @@ namespace threading {
             /**
              * Lock-free multi-producer multi-consumer unbounded FIFO queue.
              *
-             * Storage is organised in fixed-size blocks linked in a list. Fully drained blocks are
-             * retired to a graveyard and deleted when the queue is destroyed. Per-producer FIFO is
+             * Storage is organised in fixed-size blocks linked in a list. Once consumers have claimed every slot in a
+             * block it is retired to a graveyard, and deleted when the queue is destroyed. Per-producer FIFO is
              * preserved; cross-producer ordering is not guaranteed.
              *
              * Progress guarantees:
@@ -51,8 +51,7 @@ namespace threading {
              *   once the slot is committed.
              * - Lock-free but not wait-free: block linking (link_next_block), tail/head CAS, graveyard
              *   push, and MPMC read-index CAS.
-             * - Brief spinning: consumer may win read before producer sets committed; consumers also spin
-             *   while other consumers finish slots or a producer links the next block.
+             * - Brief spinning: consumer may win read before producer sets committed.
              * End-to-end wait-freedom is not achievable without bounded preallocation or a different
              * slot protocol; block allocation via operator new is not wait-free.
              *
@@ -80,8 +79,9 @@ namespace threading {
 
                 ~TaskQueue() override {
                     // Live blocks (reachable from head) may still hold committed-but-undequeued
-                    // payloads; destroy those before freeing the storage. Graveyard blocks were
-                    // fully drained before retirement, so they hold no live payloads.
+                    // payloads; destroy those before freeing the storage. Every slot in a graveyard
+                    // block was claimed before retirement, and no consumer is still running, so they
+                    // hold no live payloads.
                     Block* current = head.load(std::memory_order_relaxed);
                     while (current != nullptr) {
                         Block* next = current->next.load(std::memory_order_relaxed);
@@ -154,35 +154,25 @@ namespace threading {
                         std::size_t read_index = block->read.load(std::memory_order_relaxed);
 
                         if (read_index >= published) {
-                            if (block->consumed.load(std::memory_order_acquire) < published) {
-                                // Consumers are still finishing slots in this block; let them progress.
-                                std::this_thread::yield();
+                            // Only leave a block once every one of its slots has been claimed. `read` never goes
+                            // down, so unlike `published` it cannot be out of date by the time we look at `next`.
+                            if (read_index < BLOCK_SIZE) {
+                                return false;
                             }
-                            else {
-                                Block* next = block->next.load(std::memory_order_acquire);
-                                if (next != nullptr && published < BLOCK_SIZE) {
-                                    // The block filled after we loaded `published`; look again for its last items.
-                                    continue;
-                                }
-                                if (next == nullptr) {
-                                    // Producer may still be writing the first slot of an empty-looking block.
-                                    if (published == 0 && block->write.load(std::memory_order_acquire) > 0) {
-                                        std::this_thread::yield();
-                                    }
-                                    else {
-                                        return false;
-                                    }
-                                }
-                                else if (head.compare_exchange_strong(block,
-                                                                      next,
-                                                                      std::memory_order_release,
-                                                                      std::memory_order_relaxed)) {
-                                    // We won the race to advance head past a fully-drained block, so
-                                    // we own its retirement. try_reclaim_block() only retires when it
-                                    // wins this same head CAS; without retiring here the block would
-                                    // be unreachable from both head and the graveyard and thus leak.
-                                    detail::retire_block(graveyard, block);
-                                }
+
+                            // If the next block isn't linked yet, no enqueue into it can have finished.
+                            Block* next = block->next.load(std::memory_order_acquire);
+                            if (next == nullptr) {
+                                return false;
+                            }
+
+                            // Whoever wins the race to advance head owns retiring the old block. Other consumers
+                            // may still be moving items out of it, which is safe as retired blocks stay allocated.
+                            if (head.compare_exchange_strong(block,
+                                                             next,
+                                                             std::memory_order_release,
+                                                             std::memory_order_relaxed)) {
+                                detail::retire_block(graveyard, block);
                             }
                         }
                         else if (block->read.compare_exchange_weak(read_index,
@@ -196,10 +186,6 @@ namespace threading {
 
                             out = std::move(*slot_ptr(slot));
                             destroy_slot(slot);
-
-                            if (block->consumed.fetch_add(1, std::memory_order_acq_rel) + 1 == BLOCK_SIZE) {
-                                try_reclaim_block(block);
-                            }
 
                             return true;
                         }
@@ -238,7 +224,6 @@ namespace threading {
                     std::array<Slot, BLOCK_SIZE> slots{};
                     std::atomic<std::size_t> write{0};
                     std::atomic<std::size_t> read{0};
-                    std::atomic<std::size_t> consumed{0};
                     std::atomic<Block*> next{nullptr};
                     Block* graveyard_next{nullptr};
                 };
@@ -267,29 +252,12 @@ namespace threading {
                 void advance_tail(Block* expected, Block* next) {
                     Block* tail_ptr = tail.load(std::memory_order_acquire);
                     while (tail_ptr == expected) {
-                        if (tail.compare_exchange_weak(tail_ptr, next, std::memory_order_release, std::memory_order_relaxed)) {
+                        if (tail.compare_exchange_weak(tail_ptr,
+                                                       next,
+                                                       std::memory_order_release,
+                                                       std::memory_order_relaxed)) {
                             return;
                         }
-                    }
-                }
-
-                void try_reclaim_block(Block* block) {
-                    if (block->consumed.load(std::memory_order_acquire) != BLOCK_SIZE) {
-                        return;
-                    }
-
-                    Block* head_ptr = head.load(std::memory_order_acquire);
-                    if (head_ptr != block) {
-                        return;
-                    }
-
-                    // Never strand head at nullptr; only advance if a successor block exists.
-                    Block* next = block->next.load(std::memory_order_acquire);
-                    if (next == nullptr) {
-                        return;
-                    }
-                    if (head.compare_exchange_strong(head_ptr, next, std::memory_order_release, std::memory_order_relaxed)) {
-                        detail::retire_block(graveyard, block);
                     }
                 }
 
