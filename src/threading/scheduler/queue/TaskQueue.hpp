@@ -22,17 +22,14 @@
 #ifndef NUCLEAR_THREADING_SCHEDULER_QUEUE_TASK_QUEUE_HPP
 #define NUCLEAR_THREADING_SCHEDULER_QUEUE_TASK_QUEUE_HPP
 
-#include <algorithm>
-#include <array>
 #include <atomic>
 #include <cstddef>
-#include <new>
-#include <thread>
+#include <cstdint>
 #include <type_traits>
 #include <utility>
 
 #include "Queue.hpp"
-#include "detail/block_ops.hpp"
+#include "detail/BlockList.hpp"
 
 namespace NUClear {
 namespace threading {
@@ -42,18 +39,19 @@ namespace threading {
             /**
              * Lock-free multi-producer multi-consumer unbounded FIFO queue.
              *
-             * Storage is organised in fixed-size blocks linked in a list. Once consumers have claimed every slot in a
-             * block it is retired to a graveyard, and deleted when the queue is destroyed. Per-producer FIFO is
-             * preserved; cross-producer ordering is not guaranteed.
+             * Storage is organised in fixed-size blocks linked in a list. Once every item has been moved out of a block
+             * it is reused rather than freed, see detail::BlockList. Per-producer FIFO is preserved; cross-producer
+             * ordering is not guaranteed.
              *
              * Progress guarantees:
              * - Wait-free: slot claim via write.fetch_add and enqueue/dequeue on a non-overflow block
              *   once the slot is committed.
-             * - Lock-free but not wait-free: block linking (link_next_block), tail/head CAS, graveyard
-             *   push, and MPMC read-index CAS.
+             * - Lock-free but not wait-free: block linking, tail/head CAS, taking blocks from and returning them to
+             *   the free list, and MPMC read-index CAS.
              * - Brief spinning: consumer may win read before producer sets committed.
              * End-to-end wait-freedom is not achievable without bounded preallocation or a different
-             * slot protocol; block allocation via operator new is not wait-free.
+             * slot protocol; block allocation via operator new is not wait-free. It only happens when the backlog grows
+             * beyond the largest the queue has held before.
              *
              * @tparam T the element type stored in the queue
              */
@@ -63,40 +61,15 @@ namespace threading {
 
             public:
                 /// Number of slots in each fixed-size block.
-                static constexpr std::size_t BLOCK_SIZE = 64;
+                static constexpr std::size_t BLOCK_SIZE = detail::BlockList<T>::BLOCK_SIZE;
 
-                TaskQueue() {
-                    auto* initial = new Block();
-                    head.store(initial, std::memory_order_relaxed);
-                    tail.store(initial, std::memory_order_relaxed);
-                    graveyard.store(nullptr, std::memory_order_relaxed);
-                }
+                TaskQueue() : head(blocks.last()) {}
 
                 TaskQueue(const TaskQueue&)            = delete;
                 TaskQueue& operator=(const TaskQueue&) = delete;
                 TaskQueue(TaskQueue&&)                 = delete;
                 TaskQueue& operator=(TaskQueue&&)      = delete;
-
-                ~TaskQueue() override {
-                    // Live blocks (reachable from head) may still hold committed-but-undequeued
-                    // payloads; destroy those before freeing the storage. Every slot in a graveyard
-                    // block was claimed before retirement, and no consumer is still running, so they
-                    // hold no live payloads.
-                    Block* current = head.load(std::memory_order_relaxed);
-                    while (current != nullptr) {
-                        Block* next = current->next.load(std::memory_order_relaxed);
-                        destroy_live_slots(current);
-                        delete current;
-                        current = next;
-                    }
-
-                    Block* dead = graveyard.load(std::memory_order_relaxed);
-                    while (dead != nullptr) {
-                        Block* next = dead->graveyard_next;
-                        delete dead;
-                        dead = next;
-                    }
-                }
+                ~TaskQueue() override                  = default;
 
                 /**
                  * Enqueue a copy of an item.
@@ -116,24 +89,7 @@ namespace threading {
                  * @param item the value to move into the queue
                  */
                 void enqueue(T&& item) override {
-                    while (true) {
-                        Block* block = tail.load(std::memory_order_acquire);
-                        const std::size_t index = block->write.fetch_add(1, std::memory_order_relaxed);
-
-                        if (index < BLOCK_SIZE) {
-                            Slot& slot = block->slots[index];
-                            new (slot.storage.data()) T(std::move(item));
-                            slot.committed.store(true, std::memory_order_release);
-                            return;
-                        }
-
-                        if (!detail::link_next_block<Block>(block)) {
-                            // Another thread linked next; help advance tail.
-                        }
-
-                        Block* next = block->next.load(std::memory_order_acquire);
-                        advance_tail(block, next);
-                    }
+                    blocks.enqueue(std::move(item));
                 }
 
                 /**
@@ -147,47 +103,51 @@ namespace threading {
                  */
                 bool try_dequeue(T& out) override {
                     while (true) {
-                        Block* block = head.load(std::memory_order_acquire);
+                        Tagged current                 = head.load(std::memory_order_acquire);
+                        const std::uint32_t generation = List::generation_of(current);
+                        Block* block                   = blocks.find(current);
 
-                        const std::size_t published =
-                            std::min(block->write.load(std::memory_order_acquire), BLOCK_SIZE);
-                        std::size_t read_index = block->read.load(std::memory_order_relaxed);
+                        Tagged read = block->read.load(std::memory_order_acquire);
+                        if (List::generation_of(read) != generation) {
+                            // The block has been reused, so `head` has moved on
+                            continue;
+                        }
 
-                        if (read_index >= published) {
-                            // Only leave a block once every one of its slots has been claimed. `read` never goes
-                            // down, so unlike `published` it cannot be out of date by the time we look at `next`.
-                            if (read_index < BLOCK_SIZE) {
+                        // Only leave a block once every one of its slots has been claimed. `read` never goes down
+                        // within a generation, so it cannot be out of date by the time we look at `next`.
+                        if (List::value_of(read) < BLOCK_SIZE) {
+                            if (!has_unclaimed(block, read)) {
                                 return false;
                             }
 
-                            // If the next block isn't linked yet, no enqueue into it can have finished.
-                            Block* next = block->next.load(std::memory_order_acquire);
-                            if (next == nullptr) {
-                                return false;
-                            }
-
-                            // Whoever wins the race to advance head owns retiring the old block. Other consumers
-                            // may still be moving items out of it, which is safe as retired blocks stay allocated.
-                            if (head.compare_exchange_strong(block,
-                                                             next,
-                                                             std::memory_order_release,
-                                                             std::memory_order_relaxed)) {
-                                detail::retire_block(graveyard, block);
+                            // This fails if the block has been reused, so on success it stays ours until we finish with
+                            // it
+                            if (block->read.compare_exchange_weak(read,
+                                                                  read + 1,
+                                                                  std::memory_order_acq_rel,
+                                                                  std::memory_order_relaxed)) {
+                                List::take(block->slots[List::value_of(read)], out);
+                                finish(block);
+                                return true;
                             }
                         }
-                        else if (block->read.compare_exchange_weak(read_index,
-                                                                   read_index + 1,
-                                                                   std::memory_order_acq_rel,
-                                                                   std::memory_order_relaxed)) {
-                            Slot& slot = block->slots[read_index];
-                            while (!slot.committed.load(std::memory_order_acquire)) {
-                                std::this_thread::yield();
+                        else {
+                            const Tagged next = block->next.load(std::memory_order_acquire);
+                            if (next == List::unlinked(generation)) {
+                                // If the next block isn't linked yet, no enqueue into it can have finished.
+                                return false;
                             }
 
-                            out = std::move(*slot_ptr(slot));
-                            destroy_slot(slot);
-
-                            return true;
+                            // If the block has been reused `next` may be wrong, but then neither of these will succeed
+                            if (!List::is_unlinked(next)) {
+                                blocks.advance_tail(current, next);
+                                if (head.compare_exchange_strong(current,
+                                                                 next,
+                                                                 std::memory_order_acq_rel,
+                                                                 std::memory_order_relaxed)) {
+                                    finish(block);
+                                }
+                            }
                         }
                     }
                 }
@@ -195,75 +155,80 @@ namespace threading {
                 /**
                  * Returns whether the queue currently holds no dequeueable items.
                  *
-                 * @return true if no committed, unconsumed slots remain in any reachable block
+                 * @return true if no unclaimed items remain in the queue
                  */
                 bool empty() const {
-                    Block* block = head.load(std::memory_order_acquire);
-                    while (block != nullptr) {
-                        const std::size_t published =
-                            std::min(block->write.load(std::memory_order_acquire), BLOCK_SIZE);
-                        if (block->read.load(std::memory_order_relaxed) < published) {
-                            return false;
+                    while (true) {
+                        const Tagged current           = head.load(std::memory_order_acquire);
+                        const std::uint32_t generation = List::generation_of(current);
+                        const Block* block             = blocks.find(current);
+
+                        const Tagged read = block->read.load(std::memory_order_acquire);
+                        const Tagged next = block->next.load(std::memory_order_acquire);
+                        if (List::generation_of(read) == generation) {
+                            if (List::value_of(read) < BLOCK_SIZE) {
+                                return !has_unclaimed(block, read);
+                            }
+                            if (next == List::unlinked(generation)) {
+                                return true;
+                            }
+                            // Every slot here is claimed, and nobody has moved `head` on yet. The next block can't have
+                            // been finished before that happens, so if `head` is unchanged what we see there is
+                            // current.
+                            const Block* following = blocks.find(next);
+                            const bool unclaimed   = has_unclaimed(following, List::tag(List::generation_of(next), 0));
+                            if (head.load(std::memory_order_acquire) == current) {
+                                return !unclaimed;
+                            }
                         }
-                        block = block->next.load(std::memory_order_acquire);
                     }
-                    return true;
+                }
+
+                /**
+                 * Get how many blocks the queue has allocated. This only grows when the backlog reaches a new peak.
+                 *
+                 * @return the number of blocks, in use or waiting to be reused
+                 */
+                std::size_t allocated_blocks() const {
+                    return blocks.allocated_blocks();
                 }
 
             private:
-                struct Block;
+                using List   = detail::BlockList<T>;
+                using Block  = typename List::Block;
+                using Tagged = typename List::Tagged;
 
-                struct Slot {
-                    std::atomic<bool> committed{false};
-                    /// Raw aligned storage for the T payload. Left value-initialised (zeroed) so the
-                    /// constructor fully covers all members; placement-new overwrites it on enqueue.
-                    alignas(T) std::array<unsigned char, sizeof(T)> storage{};
-                };
-
-                struct Block {
-                    std::array<Slot, BLOCK_SIZE> slots{};
-                    std::atomic<std::size_t> write{0};
-                    std::atomic<std::size_t> read{0};
-                    std::atomic<Block*> next{nullptr};
-                    Block* graveyard_next{nullptr};
-                };
-
-                static T* slot_ptr(Slot& slot) {
-                    return reinterpret_cast<T*>(slot.storage.data());
+                /**
+                 * Check if producers have claimed more slots in a block than consumers have.
+                 *
+                 * @param block the block to check
+                 * @param read  a value of the block's `read`
+                 *
+                 * @return true if there are slots to claim, false if there aren't or the block isn't open yet
+                 */
+                static bool has_unclaimed(const Block* block, const Tagged& read) {
+                    // Tagged words from a later generation are always larger, and those from an earlier one always
+                    // smaller. If the block has been reused this returns true, and claiming the slot will fail.
+                    return block->write.load(std::memory_order_acquire) > read;
                 }
 
-                static void destroy_slot(Slot& slot) {
-                    slot_ptr(slot)->~T();
-                    slot.committed.store(false, std::memory_order_relaxed);
-                }
-
-                // Run ~T on every slot that still holds a live, committed payload. Used by the
-                // destructor so a queue torn down while non-empty does not skip the destructors of
-                // its remaining elements (e.g. a Task's unique_ptr<ReactionTask>). Only ever called
-                // when the queue is quiescent, so the committed flag is a stable per-slot truth.
-                static void destroy_live_slots(Block* block) {
-                    for (auto& slot : block->slots) {
-                        if (slot.committed.load(std::memory_order_relaxed)) {
-                            destroy_slot(slot);
-                        }
+                /**
+                 * Record that this thread is finished with a block, and recycle it if it was the last.
+                 *
+                 * One is counted for each slot, and one for moving `head` past the block.
+                 *
+                 * @param block the block that is finished with
+                 */
+                void finish(Block* block) {
+                    if (block->finished.fetch_add(1, std::memory_order_acq_rel) == BLOCK_SIZE) {
+                        blocks.recycle(block);
                     }
                 }
 
-                void advance_tail(Block* expected, Block* next) {
-                    Block* tail_ptr = tail.load(std::memory_order_acquire);
-                    while (tail_ptr == expected) {
-                        if (tail.compare_exchange_weak(tail_ptr,
-                                                       next,
-                                                       std::memory_order_release,
-                                                       std::memory_order_relaxed)) {
-                            return;
-                        }
-                    }
-                }
-
-                std::atomic<Block*> head;
-                std::atomic<Block*> tail;
-                std::atomic<Block*> graveyard;
+                /// The blocks and the producer side of the queue.
+                List blocks;
+                /// The block that consumers are reading from.
+                std::atomic<Tagged> head;
             };
 
             template <typename T>
