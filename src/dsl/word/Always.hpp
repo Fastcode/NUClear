@@ -101,7 +101,7 @@ namespace dsl {
                 // Create an unbinder for the always reaction
                 reaction->unbinders.emplace_back([](threading::Reaction& r) {
                     r.enabled = false;
-                    // This does not clean up the thread pool
+                    /* TODO(Alex/Trent) Clean up thread pool too */  // sonar-resolve cpp:S1135 "tracked work"
                 });
 
                 // Submit the always and idle task to the scheduler

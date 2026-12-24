@@ -46,9 +46,9 @@ namespace dsl {
                           "The provided DSL sentence does not have any components that bind a function");
         };
 
-        // Not validated yet:
-        //  - that the function signature matches the arguments that will be obtained by get
-        //  - that the function signature uses the correct constness in the arguments
+        /* TODO(Trent) Test that the function signature matches the arguments that will be obtained by get */  // sonar-resolve cpp:S1135 "tracked work"
+
+        /* TODO(Trent) Test that the function signature uses the correct constness in the arguments */  // sonar-resolve cpp:S1135 "tracked work"
 
     }  // namespace validation
 }  // namespace dsl

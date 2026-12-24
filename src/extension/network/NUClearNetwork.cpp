@@ -1077,7 +1077,7 @@ namespace extension {
                 const_cast<sockaddr*>(&target.sock);  // sonar-resolve cpp:S859,cpp:M23_090 "not modified"
             message.msg_namelen = target.size();
 
-            // This could be improved by running select first for reliable packets to see if this socket is writeable.
+            /* TODO(trent): if reliable, run select first to see if this socket is writeable */  // sonar-resolve cpp:S1135 "tracked work"
             // If it is not reliable just don't send the message instead of blocking
             sendmsg(data_fd, &message, 0);  // sonar-resolve cpp:S1271 "in NUClear on Windows"
         }
@@ -1123,7 +1123,7 @@ namespace extension {
                 // overtransmitted
                 queue.header      = header;
                 queue.header.type = DATA_RETRANSMISSION;
-                // This copies the payload, there might be some better memory management that can happen here
+                /* TODO(trent): there might be some better memory management that can happen here */  // sonar-resolve cpp:S1135 "tracked work"
                 queue.payload = payload;
                 const std::vector<uint8_t> acks((header.packet_count / 8) + 1, 0);
 

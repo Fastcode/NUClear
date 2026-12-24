@@ -29,10 +29,10 @@
 
 inline void update_current_thread_priority(int priority) {
 
-    // Every thread uses SCHED_RR for now. Ideally this would be:
-    //   SCHED_NORMAL for normal threads
-    //   SCHED_FIFO for realtime threads
-    //   SCHED_RR for high priority threads
+    // Every thread uses SCHED_RR for now
+    /* TODO(Trent) SCHED_NORMAL for normal threads */     // sonar-resolve cpp:S1135 "tracked work"
+    /* TODO(Trent) SCHED_FIFO for realtime threads */     // sonar-resolve cpp:S1135 "tracked work"
+    /* TODO(Trent) SCHED_RR for high priority threads */  // sonar-resolve cpp:S1135 "tracked work"
 
     auto sched_priority = ::sched_get_priority_min(SCHED_RR)
                           + (priority / (::sched_get_priority_max(SCHED_RR) - ::sched_get_priority_min(SCHED_RR)));
