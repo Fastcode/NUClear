@@ -35,7 +35,7 @@ namespace threading {
         }
 
         bool CombinedLock::lock() {
-            for (auto& lock : locks) {
+            for (const auto& lock : locks) {
                 if (!lock->lock()) {
                     return false;
                 }

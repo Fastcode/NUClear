@@ -107,7 +107,7 @@ namespace util {
                 out.reserve(sizeof(V) * size_t(std::distance(std::begin(in), std::end(in))));
 
                 for (const V& item : in) {
-                    const char* i = reinterpret_cast<const char*>(&item);
+                    const auto* i = reinterpret_cast<const char*>(&item);
                     out.insert(out.end(), i, i + sizeof(decltype(item)));
                 }
 

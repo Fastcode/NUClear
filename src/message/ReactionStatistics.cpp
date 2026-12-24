@@ -59,8 +59,7 @@ namespace message {
         , cause(cause)
         , target(target)
         , target_pool(std::move(target_pool))
-        , target_groups(std::move(target_groups))
-        , created(Event::now()) {}
+        , target_groups(std::move(target_groups)) {}
 
 }  // namespace message
 }  // namespace NUClear

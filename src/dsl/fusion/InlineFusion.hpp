@@ -23,6 +23,8 @@
 #ifndef NUCLEAR_DSL_FUSION_INLINABLE_FUSION_HPP
 #define NUCLEAR_DSL_FUSION_INLINABLE_FUSION_HPP
 
+#include <stdexcept>
+
 #include "../../threading/ReactionTask.hpp"
 #include "../../util/Inline.hpp"
 #include "../operation/DSLProxy.hpp"
@@ -64,7 +66,7 @@ namespace dsl {
                 // Must agree or make a choice
                 if ((a == util::Inline::ALWAYS && b == util::Inline::NEVER)
                     || (a == util::Inline::NEVER && b == util::Inline::ALWAYS)) {
-                    throw std::logic_error("Cannot both always and never inline a reaction");
+                    throw std::invalid_argument("Cannot both always and never inline a reaction");
                 }
 
                 // Otherwise return the one that made a choice

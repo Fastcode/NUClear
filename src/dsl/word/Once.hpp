@@ -41,7 +41,7 @@ namespace dsl {
 
             // Post condition to unbind this reaction.
             template <typename DSL>
-            static void post_run(threading::ReactionTask& task) {
+            static void post_run(const threading::ReactionTask& task) {
                 // Unbind:
                 task.parent->unbind();
             }

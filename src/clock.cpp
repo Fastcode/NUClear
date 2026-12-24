@@ -59,9 +59,9 @@ void clock::adjust_clock(const duration& adjustment, const double& rtf) {
 void clock::set_clock(const time_point& time, const double& rtf) {
     const std::lock_guard<std::mutex> lock(mutex);
     // Load the next state
-    const int c = active.load(std::memory_order_acquire);
-    const int n = int((c + 1) % data.size());
-    auto& next  = data[n];
+    const int c  = active.load(std::memory_order_acquire);
+    const auto n = int((c + 1) % data.size());
+    auto& next   = data[n];
 
     // Perform the update
     auto base      = base_clock::now();

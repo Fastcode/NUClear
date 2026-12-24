@@ -71,10 +71,10 @@ namespace threading {
          * Constructs a new Reaction with the passed callback generator and options.
          *
          * @param reactor     The reactor this belongs to
-         * @param identifiers String identification information for the reaction
+         * @param identifiers_ String identification information for the reaction
          * @param callback    The callback generator function (creates databound callbacks)
          */
-        Reaction(Reactor& reactor, ReactionIdentifiers&& identifiers, TaskGenerator&& generator);
+        Reaction(Reactor& reactor, ReactionIdentifiers&& identifiers_, TaskGenerator&& generator);
 
         // No copying or moving this class
         Reaction(const Reaction&)            = delete;

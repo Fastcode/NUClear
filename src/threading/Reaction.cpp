@@ -33,9 +33,9 @@
 namespace NUClear {
 namespace threading {
 
-    Reaction::Reaction(Reactor& reactor, ReactionIdentifiers&& identifiers, TaskGenerator&& generator)
+    Reaction::Reaction(Reactor& reactor, ReactionIdentifiers&& identifiers_, TaskGenerator&& generator)
         : reactor(reactor)
-        , identifiers(std::make_shared<ReactionIdentifiers>(std::move(identifiers)))
+        , identifiers(std::make_shared<ReactionIdentifiers>(std::move(identifiers_)))
         , generator(std::move(generator)) {}
 
     Reaction::~Reaction() = default;

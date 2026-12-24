@@ -25,7 +25,6 @@
 #include <time.h>  // NOLINT(modernize-deprecated-headers) Technically nanosleep lives in time.h not ctime
 
 #include <chrono>
-#include <ctime>
 
 #if defined(_WIN32)
 
@@ -75,6 +74,7 @@ namespace util {
         ts.tv_nsec = (ns - std::chrono::seconds(ts.tv_sec)).count();
 
         while (::nanosleep(&ts, &ts) == -1 && errno == EINTR) {
+            // Interrupted by a signal, sleep for whatever time is left
         }
     }
 

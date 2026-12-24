@@ -82,7 +82,7 @@ namespace extension {
                     {
                         const protobuf::SubMessage interned_data(12, data);  // interned_data:12
                         {
-                            const protobuf::SubMessage interned_type(ID, data);  // interned_type:{ID}
+                            const protobuf::SubMessage interned_type(ID, data);  // interned_type:ID
                             protobuf::uint64(1, iid, data);                      // iid:1:uint64
                             protobuf::string(2, make(key), data);                // name:2:string
                         }

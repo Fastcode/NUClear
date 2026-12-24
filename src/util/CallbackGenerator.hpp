@@ -123,7 +123,7 @@ namespace util {
             auto c         = callback;
             task->callback = [c, data](threading::ReactionTask& task) noexcept {
                 // Update our thread's priority to the correct level
-                update_current_thread_priority(task.priority);
+                ::update_current_thread_priority(task.priority);
 
                 if (task.statistics != nullptr) {
                     task.statistics->started = message::ReactionStatistics::Event::now();
