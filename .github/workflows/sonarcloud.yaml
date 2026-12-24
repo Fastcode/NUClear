@@ -20,19 +20,25 @@ jobs:
     name: SonarCloud
     runs-on: ubuntu-24.04
     container: silkeh/clang:18
+    permissions:
+      contents: read
+      id-token: write # Lets the job prove its identity to SonarQube Cloud, so no token needs to be stored
     env:
       BUILD_WRAPPER_OUT_DIR: build_wrapper_output_directory # Directory where build-wrapper output will be placed
     steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0 # Shallow clones should be disabled for a better relevancy of analysis
-
+      # Without git the checkout has no history, and Sonar can't tell which lines a pull request changed
       - name: Install Prerequisites
         run: |
           apt-get update
           apt-get install -y \
             ccache \
+            git \
+            gnupg \
             unzip
+
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # Shallow clones should be disabled for a better relevancy of analysis
 
       - name: Install CMake
         uses: lukka/get-cmake@v3.30.5
@@ -87,11 +93,20 @@ jobs:
           retention-days: 1 # This sets the artifact TTL to 1 day (minimum is 1 day)
           overwrite: true
 
+      # The token this returns is short-lived, so this needs to stay right before the scan
+      - name: Authenticate with SonarQube Cloud
+        id: sonar-auth
+        uses: SonarSource/sonarqube-auth-action@v1
+        if: ${{ !cancelled() }}
+        with:
+          project-key: Fastcode_NUClear
+          export-env: false # Only the scan step needs the token
+
       - name: SonarQube Scan
-        uses: SonarSource/sonarqube-scan-action@v5
+        uses: SonarSource/sonarqube-scan-action@v9
         if: ${{ !cancelled() }}
         env:
-          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+          SONAR_TOKEN: ${{ steps.sonar-auth.outputs.sonar-token }}
         with:
           args: >
             --define sonar.projectKey=Fastcode_NUClear
