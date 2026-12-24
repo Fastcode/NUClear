@@ -41,14 +41,7 @@ namespace extension {
         /**
          * A number that is used to represent the type of packet that is being sent/received
          */
-        enum Type : uint8_t {  // sonar-resolve cpp:S3642 "public API"
-            ANNOUNCE            = 1,
-            LEAVE               = 2,
-            DATA                = 3,
-            DATA_RETRANSMISSION = 4,
-            ACK                 = 5,
-            NACK                = 6
-        };
+        enum Type : uint8_t { ANNOUNCE = 1, LEAVE = 2, DATA = 3, DATA_RETRANSMISSION = 4, ACK = 5, NACK = 6 };
 
         /**
          * The header that is sent with every packet.

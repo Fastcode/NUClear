@@ -49,9 +49,7 @@ namespace dsl {
             template <typename DSL>
             static bool precondition(const threading::ReactionTask& task) {
                 // We only run if there are less than the target number of active tasks
-                return task.parent->active_tasks.load(
-                           std::memory_order_acquire)  // sonar-resolve cpp:S8417 "pairs with the release"
-                       < (n + 1);
+                return task.parent->active_tasks.load(std::memory_order_acquire) < (n + 1);
             }
         };
 
