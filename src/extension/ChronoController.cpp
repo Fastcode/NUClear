@@ -136,6 +136,12 @@ namespace extension {
                 // Acquire the mutex lock so we can wait on it
                 std::unique_lock<std::mutex> lock(mutex);
 
+                // Check again now that we hold the mutex. If the shutdown happened between the check above and locking
+                // the mutex then its notification has already gone and nothing else would wake the waits below
+                if (!running.load(std::memory_order_acquire)) {
+                    return;
+                }
+
                 // If we have no chrono tasks wait until we are notified
                 if (tasks.empty()) {
                     wait.wait(lock, [this] { return !running.load(std::memory_order_acquire) || !tasks.empty(); });
@@ -161,12 +167,18 @@ namespace extension {
                         }
                     }
                     else {
+                        const double rtf = clock::rtf();
+                        // While the clock is paused no amount of waiting reaches the task
                         const NUClear::clock::duration time_until_task =
-                            std::chrono::duration_cast<NUClear::clock::duration>((target - start) / clock::rtf());
+                            rtf == 0.0 ? NUClear::clock::duration::max()
+                                       : std::chrono::duration_cast<NUClear::clock::duration>((target - start) / rtf);
 
-                        if (clock::rtf() == 0.0) {
-                            // If we are paused then just wait until we are unpaused
-                            wait.wait(lock);
+                        if (rtf == 0.0) {
+                            // Wait until we are unpaused, or time travel or a new task means there is something to run
+                            wait.wait(lock, [this] {
+                                return !running.load(std::memory_order_acquire) || clock::rtf() != 0.0 || tasks.empty()
+                                       || tasks.front().time <= NUClear::clock::now();
+                            });
                         }
                         else if (time_until_task > cv_accuracy) {  // A long time in the future
                             // Wait on the cv
