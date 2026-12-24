@@ -43,7 +43,7 @@ namespace NUClear {
  */
 class LogLevel {
 public:
-    enum Value : uint8_t {
+    enum Value : uint8_t {  // sonar-resolve cpp:S3642 "public API"
         /**
          * Don't use this log level when emitting logs, it is for setting reactor log level from non reactor sources.
          *

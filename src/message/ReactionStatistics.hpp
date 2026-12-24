@@ -107,7 +107,13 @@ namespace message {
     };
 
     struct ReactionEvent {
-        enum Event : uint8_t { CREATED, MISSING_DATA, BLOCKED, STARTED, FINISHED };
+        enum Event : uint8_t {  // sonar-resolve cpp:S3642 "public API"
+            CREATED,
+            MISSING_DATA,
+            BLOCKED,
+            STARTED,
+            FINISHED
+        };
 
         ReactionEvent(const Event& type, std::shared_ptr<const ReactionStatistics> statistics)
             : type(type), statistics(std::move(statistics)) {}

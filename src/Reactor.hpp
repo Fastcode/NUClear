@@ -163,7 +163,7 @@ namespace dsl {
  *
  * @author Trent Houliston
  */
-class Reactor {
+class Reactor {  // sonar-resolve cpp:S5414 "public API"
 public:
     friend class PowerPlant;
 
@@ -285,7 +285,7 @@ protected:
 
     /// @copydoc dsl::word::emit::ServiceWatchdog
     template <typename WatchdogGroup, typename... Arguments>
-    auto ServiceWatchdog(Arguments&&... args) {
+    auto ServiceWatchdog(Arguments&&... args) {  // sonar-resolve cpp:S100 "public API name"
         return dsl::word::emit::ServiceWatchdog<WatchdogGroup>(std::forward<Arguments>(args)...);
     }
 
@@ -494,7 +494,7 @@ public:
 }  // namespace NUClear
 
 // Domain Specific Language
-#include "dsl/word/Always.hpp"
+#include "dsl/word/Always.hpp"  // sonar-resolve cpp:S954 "these need the Reactor to be defined first"
 #include "dsl/word/Buffer.hpp"
 #include "dsl/word/Every.hpp"
 #include "dsl/word/Group.hpp"

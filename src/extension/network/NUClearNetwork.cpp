@@ -76,7 +76,7 @@ namespace extension {
                 mh.msg_iovlen  = 1;
 
                 // Now read the data for real
-                const ssize_t received = recvmsg(fd, &mh, 0);
+                const ssize_t received = recvmsg(fd, &mh, 0);  // sonar-resolve cpp:S1271 "in NUClear on Windows"
                 payload.resize(received);
 
                 return {from, std::move(payload)};
@@ -95,7 +95,7 @@ namespace extension {
              */
             template <typename Packet>
             Packet& as_packet(std::vector<uint8_t>& buffer) {
-                return *reinterpret_cast<Packet*>(buffer.data());
+                return *reinterpret_cast<Packet*>(buffer.data());  // sonar-resolve cpp:S3630 "packed struct"
             }
 
         }  // namespace
@@ -218,7 +218,9 @@ namespace extension {
             // Work out what type of announce we are doing as it will influence how we make the socket
             const bool multicast =
                 (announce_target.sock.sa_family == AF_INET
-                 && (ntohl(announce_target.ipv4.sin_addr.s_addr) & 0xF0000000U) == 0xE0000000U)
+                 && (ntohl(announce_target.ipv4.sin_addr.s_addr)  // sonar-resolve cpp:S1271 "ntohl is a macro on macOS"
+                     & 0xF0000000U)
+                        == 0xE0000000U)
                 || (announce_target.sock.sa_family == AF_INET6 && announce_target.ipv6.sin6_addr.s6_addr[0] == 0xFF);
 
             // Make our socket
@@ -378,7 +380,8 @@ namespace extension {
             if (bind_address.empty()) {
                 bind_target = announce_target;
                 if (announce_target.sock.sa_family == AF_INET) {
-                    bind_target.ipv4.sin_addr.s_addr = htonl(INADDR_ANY);
+                    bind_target.ipv4.sin_addr.s_addr =
+                        htonl(INADDR_ANY);  // sonar-resolve cpp:S1271 "htonl is a macro on macOS"
                 }
                 else if (announce_target.sock.sa_family == AF_INET6) {
                     bind_target.ipv6.sin6_addr = IN6ADDR_ANY_INIT;
@@ -411,8 +414,8 @@ namespace extension {
 
             // Build our announce packet
             announce_packet.resize(sizeof(AnnouncePacket) + name.size(), 0);
-            AnnouncePacket& pkt = as_packet<AnnouncePacket>(announce_packet);
-            pkt                 = AnnouncePacket();
+            auto& pkt = as_packet<AnnouncePacket>(announce_packet);
+            pkt       = AnnouncePacket();
             std::memcpy(&pkt.name, name.c_str(), name.size());
 
             // Open the data and announce sockets
@@ -584,7 +587,7 @@ namespace extension {
                 && payload[3] == 0x02) {
 
                 // This is a real packet! get our header information
-                const PacketHeader& header = as_packet<PacketHeader>(payload);
+                const auto& header = as_packet<PacketHeader>(payload);
 
                 // Get the map key for this device
                 auto key = udp_key(address);
@@ -602,7 +605,7 @@ namespace extension {
                     // A packet announcing that a user is on the network
                     case ANNOUNCE: {
                         // This is an announce packet!
-                        const AnnouncePacket& announce = as_packet<AnnouncePacket>(payload);
+                        const auto& announce = as_packet<AnnouncePacket>(payload);
 
                         // They're new!
                         if (!remote) {
@@ -673,7 +676,7 @@ namespace extension {
                     case DATA: {
 
                         // It's a data packet
-                        const DataPacket& packet = as_packet<DataPacket>(payload);
+                        const auto& packet = as_packet<DataPacket>(payload);
 
                         // If the packet is obviously corrupt, drop it and since we didn't ack it it'll be resent if
                         // it's important
@@ -702,7 +705,7 @@ namespace extension {
 
                                     // Allocate room for the whole ack packet
                                     std::vector<uint8_t> r(sizeof(ACKPacket) + (packet.packet_count / 8), 0);
-                                    ACKPacket& response   = as_packet<ACKPacket>(r);
+                                    auto& response        = as_packet<ACKPacket>(r);
                                     response              = ACKPacket();
                                     response.packet_id    = packet.packet_id;
                                     response.packet_no    = packet.packet_no;
@@ -784,7 +787,7 @@ namespace extension {
                                         // A basic ack has room for 8 packets and we need 1 extra byte for each 8
                                         // additional packets
                                         std::vector<uint8_t> r(sizeof(NACKPacket) + (packet.packet_count / 8), 0);
-                                        NACKPacket& response  = as_packet<NACKPacket>(r);
+                                        auto& response        = as_packet<NACKPacket>(r);
                                         response              = NACKPacket();
                                         response.packet_id    = packet.packet_id;
                                         response.packet_count = packet.packet_count;
@@ -823,7 +826,7 @@ namespace extension {
                                     // A basic ack has room for 8 packets and we need 1 extra byte for each 8
                                     // additional packets
                                     std::vector<uint8_t> r(sizeof(ACKPacket) + (packet.packet_count / 8), 0);
-                                    ACKPacket& response   = as_packet<ACKPacket>(r);
+                                    auto& response        = as_packet<ACKPacket>(r);
                                     response              = ACKPacket();
                                     response.packet_id    = packet.packet_id;
                                     response.packet_no    = packet.packet_no;
@@ -860,7 +863,7 @@ namespace extension {
                                     std::vector<uint8_t> out;
                                     out.reserve(payload_size);
                                     for (auto& p : assembler.second) {
-                                        const DataPacket& part = as_packet<DataPacket>(p.second);
+                                        const auto& part = as_packet<DataPacket>(p.second);
                                         out.insert(out.end(),
                                                    &part.data,
                                                    &part.data + p.second.size() - sizeof(DataPacket) + 1);
@@ -897,7 +900,7 @@ namespace extension {
                     case ACK: {
 
                         // It's an ack packet
-                        const ACKPacket& packet = as_packet<ACKPacket>(payload);
+                        const auto& packet = as_packet<ACKPacket>(payload);
 
                         // Check if we know who this is and if we don't know them, ignore
                         if (remote) {
@@ -972,7 +975,7 @@ namespace extension {
                     // Packet requesting a retransmission of some corrupt data
                     case NACK: {
                         // It's a nack packet
-                        const NACKPacket& packet = as_packet<NACKPacket>(payload);
+                        const auto& packet = as_packet<NACKPacket>(payload);
 
                         // Check if we know who this is and if we don't know them, ignore
                         if (remote) {
@@ -1064,16 +1067,19 @@ namespace extension {
             // Work out what chunk of data we are sending
             // const cast is fine as posix guarantees it won't be modified on a sendmsg
             const char* start = reinterpret_cast<const char*>(payload.data()) + (packet_no * packet_data_mtu);
-            data[1].iov_base  = const_cast<char*>(start);  // NOLINT(cppcoreguidelines-pro-type-const-cast)
-            data[1].iov_len = packet_no + 1 < header.packet_count ? packet_data_mtu : payload.size() % packet_data_mtu;
+            // NOLINTNEXTLINE(cppcoreguidelines-pro-type-const-cast)
+            data[1].iov_base = const_cast<char*>(start);  // sonar-resolve cpp:S859,cpp:M23_090 "not modified"
+            data[1].iov_len  = packet_no + 1 < header.packet_count ? packet_data_mtu : payload.size() % packet_data_mtu;
 
             // Set our target and send (once again const cast is fine)
-            message.msg_name    = const_cast<sockaddr*>(&target.sock);  // NOLINT(cppcoreguidelines-pro-type-const-cast)
+            message.msg_name =
+                // NOLINTNEXTLINE(cppcoreguidelines-pro-type-const-cast)
+                const_cast<sockaddr*>(&target.sock);  // sonar-resolve cpp:S859,cpp:M23_090 "not modified"
             message.msg_namelen = target.size();
 
             // This could be improved by running select first for reliable packets to see if this socket is writeable.
             // If it is not reliable just don't send the message instead of blocking
-            sendmsg(data_fd, &message, 0);
+            sendmsg(data_fd, &message, 0);  // sonar-resolve cpp:S1271 "in NUClear on Windows"
         }
 
 
@@ -1084,7 +1090,8 @@ namespace extension {
 
             // If we are not connected throw an error
             if (targets.empty()) {
-                throw std::runtime_error("Cannot send messages as the network is not connected");
+                throw std::runtime_error(  // sonar-resolve cpp:S112 "public exception type"
+                    "Cannot send messages as the network is not connected");
             }
 
             // The header for our packet

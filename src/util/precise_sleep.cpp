@@ -22,7 +22,8 @@
 
 #include "precise_sleep.hpp"
 
-#include <time.h>  // NOLINT(modernize-deprecated-headers) Technically nanosleep lives in time.h not ctime
+// NOLINTNEXTLINE(modernize-deprecated-headers) Technically nanosleep lives in time.h not ctime
+#include <time.h>  // sonar-resolve cpp:S991 "nanosleep is only in time.h"
 
 #include <chrono>
 

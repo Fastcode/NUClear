@@ -75,14 +75,16 @@ namespace threading {
             try {
                 stop(Pool::StopType::FORCE);
             }
-            catch (...) {  // NOLINT(bugprone-empty-catch)
+            // NOLINTNEXTLINE(bugprone-empty-catch)
+            catch (...) {  // sonar-resolve cpp:S2486 "nothing may escape the destructor"
                 // Draining queued tasks during forced shutdown can throw if a Task's lock
                 // destructors re-enter the pool; swallow here rather than std::terminate.
             }
             try {
                 join();
             }
-            catch (...) {  // NOLINT(bugprone-empty-catch)
+            // NOLINTNEXTLINE(bugprone-empty-catch)
+            catch (...) {  // sonar-resolve cpp:S2486 "nothing may escape the destructor"
                 // std::thread::join() may throw std::system_error on failure.
             }
             // One less active pool
@@ -333,7 +335,7 @@ namespace threading {
                     lock.unlock();
                     discarded.clear();
                     lock.lock();
-                    continue;
+                    continue;  // sonar-resolve cpp:S909 "start again as the lock was released"
                 }
 
                 // A waiter was parked for this pool since the last time this worker looked, so it

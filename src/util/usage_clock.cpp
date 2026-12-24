@@ -1,6 +1,7 @@
 #include "usage_clock.hpp"
 
-#include <time.h>  // NOLINT(modernize-deprecated-headers) Technically clock_gettime lives in time.h not ctime
+// NOLINTNEXTLINE(modernize-deprecated-headers) Technically clock_gettime lives in time.h not ctime
+#include <time.h>  // sonar-resolve cpp:S991 "clock_gettime is only in time.h"
 
 #include <chrono>
 

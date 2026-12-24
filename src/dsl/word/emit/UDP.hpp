@@ -80,11 +80,14 @@ namespace dsl {
                         local = remote;
                         switch (local.sock.sa_family) {
                             case AF_INET: {
-                                local.ipv4.sin_port        = htons(from_port);
-                                local.ipv4.sin_addr.s_addr = htonl(INADDR_ANY);
+                                local.ipv4.sin_port =
+                                    htons(from_port);  // sonar-resolve cpp:S1271 "htons is a macro on macOS"
+                                local.ipv4.sin_addr.s_addr =
+                                    htonl(INADDR_ANY);  // sonar-resolve cpp:S1271 "htonl is a macro on macOS"
                             } break;
                             case AF_INET6: {
-                                local.ipv6.sin6_port = htons(from_port);
+                                local.ipv6.sin6_port =
+                                    htons(from_port);  // sonar-resolve cpp:S1271 "htons is a macro on macOS"
                                 local.ipv6.sin6_addr = IN6ADDR_ANY_INIT;
                             } break;
                             default: throw std::invalid_argument("Unknown socket family");

@@ -97,8 +97,9 @@ namespace dsl {
                 }
                 else {
                     address.ipv4.sin_family      = AF_INET;
-                    address.ipv4.sin_port        = htons(port);
-                    address.ipv4.sin_addr.s_addr = htonl(INADDR_ANY);
+                    address.ipv4.sin_port        = htons(port);  // sonar-resolve cpp:S1271 "htons is a macro on macOS"
+                    address.ipv4.sin_addr.s_addr =
+                        htonl(INADDR_ANY);  // sonar-resolve cpp:S1271 "htonl is a macro on macOS"
                 }
 
                 // Make our socket
@@ -131,10 +132,10 @@ namespace dsl {
                                             "Unable to get the port from the TCP socket");
                 }
                 if (address.ipv4.sin_family == AF_INET6) {
-                    port = ntohs(address.ipv6.sin6_port);
+                    port = ntohs(address.ipv6.sin6_port);  // sonar-resolve cpp:S1271 "ntohs is a macro on macOS"
                 }
                 else {
-                    port = ntohs(address.ipv4.sin_port);
+                    port = ntohs(address.ipv4.sin_port);  // sonar-resolve cpp:S1271 "ntohs is a macro on macOS"
                 }
 
                 // Generate a reaction for the IO system that closes on death

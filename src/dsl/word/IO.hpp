@@ -106,7 +106,7 @@ namespace dsl {
             };
 #else
             // NOLINTNEXTLINE(performance-enum-size) these have to be fixed types based on the api
-            enum EventType : event_t {
+            enum EventType : event_t {  // sonar-resolve cpp:S3642 "public API"
                 READ  = POLLIN,
                 WRITE = POLLOUT,
                 CLOSE = POLLHUP,

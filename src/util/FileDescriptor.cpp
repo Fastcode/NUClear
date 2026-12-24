@@ -68,7 +68,7 @@ namespace util {
 
     // No Lint: As we are giving access to a variable which can change state.
     // NOLINTNEXTLINE(readability-make-member-function-const)
-    fd_t FileDescriptor::get() {
+    fd_t FileDescriptor::get() {  // sonar-resolve cpp:S5817 "the caller can change the state of the file"
         return fd;
     }
 
@@ -86,7 +86,7 @@ namespace util {
 
     // Should not be const as editing the file descriptor would change the state
     // NOLINTNEXTLINE(readability-make-member-function-const)
-    FileDescriptor::operator fd_t() {
+    FileDescriptor::operator fd_t() {  // sonar-resolve cpp:S5817 "the caller can change the state of the file"
         return fd;
     }
 

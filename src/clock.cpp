@@ -36,14 +36,16 @@ namespace {
 }  // namespace
 
 clock::time_point clock::now() {
-    const ClockData current = data[active.load(std::memory_order_acquire)];  // Take a copy in case it changes
+    // Take a copy in case it changes
+    const ClockData current =
+        data[active.load(std::memory_order_acquire)];  // sonar-resolve cpp:S8417 "pairs with the release"
     return current.epoch + dc((base_clock::now() - current.base_from) * current.rtf);
 }
 
 void clock::adjust_clock(const duration& adjustment, const double& rtf) {
     const std::lock_guard<std::mutex> lock(mutex);
     // Load the current state
-    const int c         = active.load(std::memory_order_relaxed);
+    const int c         = active.load(std::memory_order_relaxed);  // sonar-resolve cpp:S8417 "mutex is held"
     const auto& current = data[c];
     const auto n        = int((c + 1) % data.size());
     auto& next          = data[n];
@@ -53,13 +55,13 @@ void clock::adjust_clock(const duration& adjustment, const double& rtf) {
     next.epoch     = current.epoch + adjustment + dc((base - current.base_from) * current.rtf);
     next.base_from = base;
     next.rtf       = rtf;
-    active.store(n, std::memory_order_release);
+    active.store(n, std::memory_order_release);  // sonar-resolve cpp:S8417 "pairs with the acquire"
 }
 
 void clock::set_clock(const time_point& time, const double& rtf) {
     const std::lock_guard<std::mutex> lock(mutex);
     // Load the next state
-    const int c  = active.load(std::memory_order_acquire);
+    const int c  = active.load(std::memory_order_acquire);  // sonar-resolve cpp:S8417 "mutex is held"
     const auto n = int((c + 1) % data.size());
     auto& next   = data[n];
 
@@ -72,7 +74,7 @@ void clock::set_clock(const time_point& time, const double& rtf) {
 }
 
 double clock::rtf() {
-    return data[active.load(std::memory_order_acquire)].rtf;
+    return data[active.load(std::memory_order_acquire)].rtf;  // sonar-resolve cpp:S8417 "pairs with the release"
 }
 
 // NOLINTNEXTLINE(cppcoreguidelines-avoid-non-const-global-variables)

@@ -62,7 +62,8 @@ namespace util {
             sock_t s{};
             s.ipv6 = ipv6;
             auto a = s.address();
-            throw std::runtime_error("Could not find interface for address " + a.first + " (is it up?)");
+            throw std::runtime_error(  // sonar-resolve cpp:S112 "public exception type"
+                "Could not find interface for address " + a.first + " (is it up?)");
         }
 
     }  // namespace network

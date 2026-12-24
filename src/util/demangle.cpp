@@ -117,13 +117,14 @@ namespace util {
         }
 
         int status = -1;
-        const std::unique_ptr<char, void (*)(char*)> res{abi::__cxa_demangle(symbol, nullptr, nullptr, &status),
-                                                         [](char* ptr) {
-                                                             // The API for __cxa_demangle REQUIRES us to call free
-                                                             // No choice here so suppress the linter
-                                                             // NOLINTNEXTLINE(cppcoreguidelines-no-malloc)
-                                                             std::free(ptr);  // NOSONAR
-                                                         }};
+        const std::unique_ptr<char, void (*)(char*)> res{
+            abi::__cxa_demangle(symbol, nullptr, nullptr, &status),
+            [](char* ptr) {  // sonar-resolve [fp] cpp:S100 "a lambda has no name"
+                // The API for __cxa_demangle REQUIRES us to call free
+                // No choice here so suppress the linter
+                // NOLINTNEXTLINE(cppcoreguidelines-no-malloc)
+                std::free(ptr);  // NOSONAR
+            }};
         if (res != nullptr) {
             std::string demangled = res.get();
             demangled             = std::regex_replace(demangled, std::regex(R"(\s+)"), "");

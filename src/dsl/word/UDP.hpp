@@ -124,7 +124,7 @@ namespace dsl {
                 // that reference type is plain old data
                 template <typename T>
                 operator std::enable_if_t<std::is_trivially_copyable<T>::value, const T&>() {
-                    return *reinterpret_cast<const T*>(payload.data());
+                    return *reinterpret_cast<const T*>(payload.data());  // sonar-resolve cpp:S3630 "public API"
                 }
             };
 
@@ -143,11 +143,14 @@ namespace dsl {
                         bind_address = multicast_target;
                         switch (bind_address.sock.sa_family) {
                             case AF_INET: {
-                                bind_address.ipv4.sin_port        = htons(options.port);
-                                bind_address.ipv4.sin_addr.s_addr = htonl(INADDR_ANY);
+                                bind_address.ipv4.sin_port =
+                                    htons(options.port);  // sonar-resolve cpp:S1271 "htons is a macro on macOS"
+                                bind_address.ipv4.sin_addr.s_addr =
+                                    htonl(INADDR_ANY);  // sonar-resolve cpp:S1271 "htonl is a macro on macOS"
                             } break;
                             case AF_INET6: {
-                                bind_address.ipv6.sin6_port = htons(options.port);
+                                bind_address.ipv6.sin6_port =
+                                    htons(options.port);  // sonar-resolve cpp:S1271 "htons is a macro on macOS"
                                 bind_address.ipv6.sin6_addr = ::in6addr_any;
                             } break;
                             default: throw std::invalid_argument("Unknown socket family");
@@ -163,8 +166,10 @@ namespace dsl {
                 else {
                     if (options.bind_address.empty()) {
                         bind_address.ipv4.sin_family      = AF_INET;
-                        bind_address.ipv4.sin_port        = htons(options.port);
-                        bind_address.ipv4.sin_addr.s_addr = htonl(INADDR_ANY);
+                        bind_address.ipv4.sin_port =
+                            htons(options.port);  // sonar-resolve cpp:S1271 "htons is a macro on macOS"
+                        bind_address.ipv4.sin_addr.s_addr =
+                            htonl(INADDR_ANY);  // sonar-resolve cpp:S1271 "htonl is a macro on macOS"
                     }
                     else {
                         bind_address = util::network::resolve(options.bind_address, options.port);
@@ -296,10 +301,10 @@ namespace dsl {
                 }
                 in_port_t port = 0;
                 if (bind_address.sock.sa_family == AF_INET) {
-                    port = ntohs(bind_address.ipv4.sin_port);
+                    port = ntohs(bind_address.ipv4.sin_port);  // sonar-resolve cpp:S1271 "ntohs is a macro on macOS"
                 }
                 else if (bind_address.sock.sa_family == AF_INET6) {
-                    port = ntohs(bind_address.ipv6.sin6_port);
+                    port = ntohs(bind_address.ipv6.sin6_port);  // sonar-resolve cpp:S1271 "ntohs is a macro on macOS"
                 }
                 else {
                     throw std::invalid_argument("Unknown socket family");
@@ -454,7 +459,8 @@ namespace dsl {
                         p.remote  = result.remote;
 
                         // 255.255.255.255 is always a valid broadcast address
-                        if (result.local.ipv4.sin_addr.s_addr == htonl(INADDR_BROADCAST)) {
+                        if (result.local.ipv4.sin_addr.s_addr
+                            == htonl(INADDR_BROADCAST)) {  // sonar-resolve cpp:S1271 "htonl is a macro on macOS"
                             return p;
                         }
 
@@ -489,7 +495,10 @@ namespace dsl {
 
                     const auto& a = result.local;
                     const bool multicast =
-                        (a.sock.sa_family == AF_INET && (ntohl(a.ipv4.sin_addr.s_addr) & 0xF0000000U) == 0xE0000000U)
+                        (a.sock.sa_family == AF_INET
+                         && (ntohl(a.ipv4.sin_addr.s_addr)  // sonar-resolve cpp:S1271 "ntohl is a macro on macOS"
+                             & 0xF0000000U)
+                                == 0xE0000000U)
                         || (a.sock.sa_family == AF_INET6 && a.ipv6.sin6_addr.s6_addr[0] == 0xFF);
 
                     // Only return multicast packets

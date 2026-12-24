@@ -170,7 +170,7 @@ namespace util {
                     switch (it->ifa_addr->sa_family) {
                         case AF_INET: std::memcpy(&iface.ip, it->ifa_addr, sizeof(sockaddr_in)); break;
                         case AF_INET6: std::memcpy(&iface.ip, it->ifa_addr, sizeof(sockaddr_in6)); break;
-                        default: continue;
+                        default: continue;  // sonar-resolve cpp:S909 "skips interfaces with other address families"
                     }
 
                     if (it->ifa_netmask != nullptr) {

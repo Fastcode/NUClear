@@ -43,12 +43,14 @@ namespace util {
             };
 
             socklen_t size() const {
-                switch (sock.sa_family) {
+                switch (sock.sa_family) {  // sonar-resolve [fp] cpp:S6232 "common initial sequence"
                     case AF_INET: return sizeof(sockaddr_in);
                     case AF_INET6: return sizeof(sockaddr_in6);
                     default:
-                        throw std::runtime_error("Cannot get size for socket address family "
-                                                 + std::to_string(sock.sa_family));
+                        throw std::runtime_error(  // sonar-resolve cpp:S112 "public exception type"
+                            "Cannot get size for socket address family "
+                            + std::to_string(
+                                sock.sa_family));  // sonar-resolve [fp] cpp:S6232 "common initial sequence"
                 }
             }
 
@@ -66,7 +68,9 @@ namespace util {
                     throw std::system_error(
                         network_errno,
                         std::system_category(),
-                        "Cannot get address for socket address family " + std::to_string(sock.sa_family));
+                        "Cannot get address for socket address family "
+                            + std::to_string(
+                                sock.sa_family));  // sonar-resolve [fp] cpp:S6232 "common initial sequence"
                 }
                 return std::make_pair(std::string(host.data()), static_cast<in_port_t>(std::stoi(service.data())));
             }

@@ -53,10 +53,17 @@ namespace extension {
         constexpr uint32_t trusted_packet_sequence_id = 1;
 
         // Extracted from the chromium trace format
-        enum SequenceFlags : int8_t { SEQ_NEEDS_INCREMENTAL_STATE = 2, SEQ_INCREMENTAL_STATE_CLEARED = 1 };
-        enum TrackDescriptorType : int8_t { TYPE_SLICE_BEGIN = 1, TYPE_SLICE_END = 2, TYPE_INSTANT = 3 };
-        enum BuiltinCounterType : int8_t { COUNTER_THREAD_TIME_NS = 1 };
-        enum LogMessagePriority : int8_t {
+        enum SequenceFlags : int8_t {  // sonar-resolve cpp:S3642 "used as integers"
+            SEQ_NEEDS_INCREMENTAL_STATE   = 2,
+            SEQ_INCREMENTAL_STATE_CLEARED = 1
+        };
+        enum TrackDescriptorType : int8_t {  // sonar-resolve cpp:S3642 "used as integers"
+            TYPE_SLICE_BEGIN = 1,
+            TYPE_SLICE_END   = 2,
+            TYPE_INSTANT     = 3
+        };
+        enum BuiltinCounterType : int8_t { COUNTER_THREAD_TIME_NS = 1 };  // sonar-resolve cpp:S3642 "used as integers"
+        enum LogMessagePriority : int8_t {                                // sonar-resolve cpp:S3642 "used as integers"
             PRIO_UNSPECIFIED = 0,
             PRIO_UNUSED      = 1,
             PRIO_VERBOSE     = 2,

@@ -57,7 +57,7 @@ namespace threading {
      * It also holds a function which is used to generate databound Task objects.
      * i.e. callback with the function arguments already loaded and ready to run.
      */
-    class Reaction : public std::enable_shared_from_this<Reaction> {
+    class Reaction : public std::enable_shared_from_this<Reaction> {  // sonar-resolve cpp:S5414 "public API"
         // Reaction handles are given to user code to enable and disable the reaction
         friend class ReactionHandle;
         friend class ReactionTask;
