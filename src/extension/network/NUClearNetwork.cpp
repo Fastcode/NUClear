@@ -922,12 +922,15 @@ namespace extension {
                                     // We use a baby kalman filter to help smooth out jitter
                                     remote->measure_round_trip(round_trip);
 
+                                    // The bitset runs past the end of the struct to the end of the payload
+                                    const uint8_t* packets = payload.data() + sizeof(ACKPacket) - 1;
+
                                     // Update our acks
                                     bool all_acked = true;
                                     for (unsigned i = 0; i < s->acked.size(); ++i) {
 
                                         // Update our bitset
-                                        s->acked[i] |= (&packet.packets)[i];
+                                        s->acked[i] |= packets[i];
 
                                         // Work out what a "fully acked" packet would look like
                                         const uint8_t expected = i + 1 < s->acked.size() || packet.packet_count % 8 == 0
@@ -993,19 +996,22 @@ namespace extension {
                                         next_event_callback(next_event);
                                     }
 
+                                    // The bitset runs past the end of the struct to the end of the payload
+                                    const uint8_t* packets = payload.data() + sizeof(NACKPacket) - 1;
+
                                     // Update our acks with the nacked data
                                     for (unsigned i = 0; i < s->acked.size(); ++i) {
 
                                         // Update our bitset
-                                        s->acked[i] &= ~(&packet.packets)[i];
+                                        s->acked[i] &= ~packets[i];
                                     }
 
                                     // Now we have to retransmit the nacked packets
-                                    for (uint16_t i = 0; i < packet.packet_count * 8; ++i) {
+                                    for (uint16_t i = 0; i < packet.packet_count; ++i) {
 
                                         // Check if this packet needs to be sent
-                                        const uint8_t bit = 1 << (i % 8);
-                                        if (((&packet.packets)[i] & bit) == bit) {
+                                        const auto bit = uint8_t(1 << (i % 8));
+                                        if ((packets[i / 8] & bit) == bit) {
                                             send_packet(remote->target, queue.header, i, queue.payload, true);
                                         }
                                     }
