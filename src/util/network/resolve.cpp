@@ -25,7 +25,6 @@
 #include <cstdint>
 #include <cstring>
 #include <memory>
-#include <stdexcept>
 #include <string>
 #include <system_error>
 
@@ -53,15 +52,12 @@ namespace util {
 
             // Check if we have any addresses to work with
             if (servinfo_ptr == nullptr) {
-                throw std::runtime_error(  // sonar-resolve cpp:S112 "public exception type"
-                    "Unable to find an address for " + address + ":" + std::to_string(port));
+                throw std::system_error(std::make_error_code(std::errc::address_not_available),
+                                        "Unable to find an address for " + address + ":" + std::to_string(port));
             }
 
-            std::unique_ptr<addrinfo, void (*)(addrinfo*)> servinfo(
-                servinfo_ptr,
-                [](addrinfo* ptr) {  // sonar-resolve [fp] cpp:S100 "a lambda has no name"
-                    ::freeaddrinfo(ptr);
-                });
+            std::unique_ptr<addrinfo, void (*)(addrinfo*)> servinfo(servinfo_ptr,
+                                                                    [](addrinfo* ptr) { ::freeaddrinfo(ptr); });
 
             // Empty sock_t struct
             NUClear::util::network::sock_t target{};
@@ -90,8 +86,8 @@ namespace util {
 
             // Found addresses, but none of them were IPv4 or IPv6
             if (target.sock.sa_family == AF_UNSPEC) {
-                throw std::runtime_error(  // sonar-resolve cpp:S112 "public exception type"
-                    "Unable to find an address for " + address + ":" + std::to_string(port));
+                throw std::system_error(std::make_error_code(std::errc::address_not_available),
+                                        "Unable to find an address for " + address + ":" + std::to_string(port));
             }
 
             return target;

@@ -30,7 +30,7 @@
 #if defined(_WIN32)
 
     #include <cstdint>
-    #include <stdexcept>
+    #include <system_error>
 
     #include "platform.hpp"
 
@@ -51,7 +51,9 @@ namespace util {
             &&
     #endif
             (timer = CreateWaitableTimer(NULL, TRUE, NULL)) == NULL) {
-            throw std::runtime_error("Failed to create waitable timer");
+            throw std::system_error(static_cast<int>(GetLastError()),
+                                    std::system_category(),
+                                    "Failed to create waitable timer");
         }
 
         ::SetWaitableTimer(timer, &ft, 0, nullptr, nullptr, 0);

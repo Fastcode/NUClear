@@ -24,7 +24,6 @@
 
     #include "platform.hpp"
 
-    #include <stdexcept>
     #include <system_error>
 LPFN_WSARECVMSG WSARecvMsg = nullptr;
 
@@ -46,7 +45,7 @@ void initialize_WSARecvMsg() {
                     &dw_bytes,
                     nullptr,
                     nullptr)) {
-        throw std::runtime_error("We could not get WSARecvMsg from the OS");
+        throw std::system_error(network_errno, std::system_category(), "We could not get WSARecvMsg from the OS");
     }
 
     ::closesocket(sock);

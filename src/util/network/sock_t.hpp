@@ -26,6 +26,7 @@
 #include <array>
 #include <cstring>
 #include <stdexcept>
+#include <string>
 #include <system_error>
 
 #include "../platform.hpp"
@@ -43,21 +44,19 @@ namespace util {
             };
 
             socklen_t size() const {
-                switch (sock.sa_family) {  // sonar-resolve [fp] cpp:S6232 "common initial sequence"
+                switch (sock.sa_family) {
                     case AF_INET: return sizeof(sockaddr_in);
                     case AF_INET6: return sizeof(sockaddr_in6);
                     default:
-                        throw std::runtime_error(  // sonar-resolve cpp:S112 "public exception type"
-                            "Cannot get size for socket address family "
-                            + std::to_string(
-                                sock.sa_family));  // sonar-resolve [fp] cpp:S6232 "common initial sequence"
+                        throw std::invalid_argument("Cannot get size for socket address family "
+                                                    + std::to_string(sock.sa_family));
                 }
             }
 
             std::pair<std::string, in_port_t> address(bool numeric_host = false) const {
                 std::array<char, NI_MAXHOST> host{};
                 std::array<char, NI_MAXSERV> service{};
-                const int result = ::getnameinfo(&sock,  // sonar-resolve [fp] cpp:S6232 "only takes the address"
+                const int result = ::getnameinfo(&sock,
                                                  size(),
                                                  host.data(),
                                                  static_cast<socklen_t>(host.size()),
@@ -68,9 +67,7 @@ namespace util {
                     throw std::system_error(
                         network_errno,
                         std::system_category(),
-                        "Cannot get address for socket address family "
-                            + std::to_string(
-                                sock.sa_family));  // sonar-resolve [fp] cpp:S6232 "common initial sequence"
+                        "Cannot get address for socket address family " + std::to_string(sock.sa_family));
                 }
                 return std::make_pair(std::string(host.data()), static_cast<in_port_t>(std::stoi(service.data())));
             }

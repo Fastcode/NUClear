@@ -1090,8 +1090,8 @@ namespace extension {
 
             // If we are not connected throw an error
             if (targets.empty()) {
-                throw std::runtime_error(  // sonar-resolve cpp:S112 "public exception type"
-                    "Cannot send messages as the network is not connected");
+                throw std::system_error(std::make_error_code(std::errc::not_connected),
+                                        "Cannot send messages as the network is not connected");
             }
 
             // The header for our packet
