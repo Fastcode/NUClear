@@ -1042,15 +1042,15 @@ namespace extension {
         }
 
 
-        std::vector<fd_t> NUClearNetwork::listen_fds() const {
+        std::vector<fd_t> NUClearNetwork::listen_fds() {  // sonar-resolve cpp:S5817 "gives read and write access"
             return std::vector<fd_t>({data_fd, announce_fd});
         }
 
-        void NUClearNetwork::send_packet(const sock_t& target,
+        void NUClearNetwork::send_packet(const sock_t& target,  // sonar-resolve cpp:S5817 "writes to the socket"
                                          NUClear::extension::network::DataPacket header,
                                          uint16_t packet_no,
                                          const std::vector<uint8_t>& payload,
-                                         const bool& /*reliable*/) const {
+                                         const bool& /*reliable*/) {
 
             // Our packet we are sending
             msghdr message{};

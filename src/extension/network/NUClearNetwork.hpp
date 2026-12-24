@@ -205,7 +205,7 @@ namespace extension {
              *
              * @return A list of file descriptors that the system listens on
              */
-            std::vector<fd_t> listen_fds() const;
+            std::vector<fd_t> listen_fds();
 
         private:
             struct PacketQueue {
@@ -284,7 +284,7 @@ namespace extension {
                              DataPacket header,
                              uint16_t packet_no,
                              const std::vector<uint8_t>& payload,
-                             const bool& reliable) const;
+                             const bool& reliable);
 
             /**
              * Get the map key for this socket address.
