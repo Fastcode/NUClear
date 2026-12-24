@@ -29,6 +29,7 @@
 #include "../../dsl/trait/is_transient.hpp"
 #include "../../threading/Reaction.hpp"
 #include "../../util/MergeTransient.hpp"
+#include "../../util/wrap_tuple.hpp"
 
 namespace NUClear {
 namespace dsl {
@@ -156,27 +157,16 @@ namespace dsl {
         struct Last : Fusion<DSLWords...> {
 
         private:
-            template <typename... T, int... Index>
-            // NOLINTNEXTLINE(cppcoreguidelines-rvalue-reference-param-not-moved) the elements in it are moved
-            static auto wrap(std::tuple<T...>&& data, util::Sequence<Index...> /*s*/)
-                -> decltype(std::make_tuple(LastItemStorage<n, T>(std::move(std::get<Index>(data)))...)) {
-                return std::make_tuple(LastItemStorage<n, T>(std::move(std::get<Index>(data)))...);
-            }
+            template <typename T>
+            using Wrapper = LastItemStorage<n, T>;
 
         public:
             template <typename DSL>
             static auto get(threading::ReactionTask& task)
-                -> decltype(wrap(
-                    Fusion<DSLWords...>::template get<DSL>(task),
-                    util::GenerateSequence<
-                        0,
-                        std::tuple_size<decltype(Fusion<DSLWords...>::template get<DSL>(task))>::value>())) {
+                -> decltype(util::wrap_tuple<Wrapper>(Fusion<DSLWords...>::template get<DSL>(task))) {
 
                 // Wrap all of our data in last list wrappers
-                return wrap(Fusion<DSLWords...>::template get<DSL>(task),
-                            util::GenerateSequence<
-                                0,
-                                std::tuple_size<decltype(Fusion<DSLWords...>::template get<DSL>(task))>::value>());
+                return util::wrap_tuple<Wrapper>(Fusion<DSLWords...>::template get<DSL>(task));
             }
         };
 
